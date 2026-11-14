@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aperture-lite"
-version = "0.6.0"
+version = "0.6.1"
 description = "Context engineering for AI agents: guardrailed truncation, a searchable archive, in-span elision, and evidence re-admission. Multilingual (CJK, Arabic/Urdu, Devanagari, Cyrillic, accented Latin) and endpoint-safe. Aperture distillation."
 readme = "README.md"
 requires-python = ">=3.10"

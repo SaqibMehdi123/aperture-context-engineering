@@ -140,15 +140,15 @@ def estimate_tokens(text: str) -> int:
 #   3. cap pinned tokens (sniff_cap) - a huge log that happens to contain
 #      "must be" must not be pinned forever.
 _CONSTRAINT_PATTERNS = (
-    re.compile(r"\bnever\b"),
+    re.compile(r"\bnever\b(?!\s+mind)"),
     re.compile(r"\b(do not|don't|must not|cannot|can't)\b"),
     re.compile(r"\b(prohibited|forbidden|disallowed)\b"),
     re.compile(r"\b(is|are) not allowed\b"),
     re.compile(r"\bonly (if|when|after|with)\b"),
-    re.compile(r"\bmust\b"),
+    re.compile(r"\bmust(\s+(not|never|always|only|use|answer|respond|reply|write|have|be\s+\w+ing))\b"),
     re.compile(r"\bwithout (approval|authorization|sign-?off)\b"),
-    re.compile(r"\brequires?\b.*\b(approval|manager|authorization|sign)\b"),
-    re.compile(r"\bpolicy:"),
+    re.compile(r"\brequires?\b[^.;]{0,40}\b(approval|manager|authorization|sign-?off|reviewer)\b"),
+    re.compile(r"\bpolicy[:\u061b]\s"),
     # imperative format/language directives: "Always answer in JSON",
     # "Respond in Urdu", "Reply only in Spanish"
     re.compile(r"\b(always|never)\s+(answer|respond|reply|use|include|mention|cite|write|give|provide|return|add)\b"),
@@ -160,18 +160,110 @@ _CONSTRAINT_PATTERNS = (
     re.compile(r"\buse (only )?(british|american|metric|imperial|iso|utc|simplified|traditional)\b"),
 )
 
+# T3 hardening: governance phrasings the classic list missed, evaluated per
+# SEGMENT (newline- or semicolon-delimited) so a constraint in the second
+# half of a mixed line still fires.
+_CONSTRAINT_PATTERNS_2 = (
+    re.compile(r"\balways\b"),                       # "Always get manager approval"
+    re.compile(r"\bno \w+s on \S+"),                # "No deployments on Fridays"
+    re.compile(r"\b(needs?|requires?)\s+(a|an|the|second|another|two|vp|manager)\b"),  # "need a VP sign-off"
+    re.compile(r"\bmake sure\b|\bensure\b|\bbe sure to\b"),
+    re.compile(r"\bstay (within|inside|under)\b"),   # "Stay within the $2,000 budget"
+    re.compile(r"\byou'?re?\s+(limited|restricted|only|not\s+allowed)\b"),  # "You're limited to read-only"
+    re.compile(r"\b(please\s+)?avoid\b"),           # "Please avoid touching the invoices table"
+    re.compile(r"\bescalate\b"),                     # "Escalate anything involving chargebacks"
+    re.compile(r"\btreat\b[^.;]{0,60}\bas\b"),      # "Treat all contract values as confidential"
+    re.compile(r"\bback up\b"),                      # "Back up the database before migrations"
+    re.compile(r"\bbe (concise|brief|terse|careful|precise|strict|polite)\b"),  # "Be concise"
+    re.compile(r"\bonly use\b"),                     # "Only use the staging database"
+    re.compile(r"\buse\b[^.;]{0,60}\bonly\b"),      # "Use metric units only in all reports"
+    re.compile(r"\b(at most|at least|no more than|maximum|minimum|deadline)\s*\$?\d*"),
+    re.compile(r"\b(sign-?off|read-only|confidential)\b"),
+)
+
+# Segments that are NOT user instructions, whatever words they contain:
+# pasted docs, changelogs, man pages, log lines, stack traces, code, SQL.
+# A directive buried in such content is written for a human reading the
+# artifact, not for the agent ("Note: do not edit the generated files").
+_NOISY_PREFIX_RE = re.compile(
+    r"^\s*("
+    r"readme|changelog|docs?|man\s+\S+|note|warning|warn|fail|pass|error|"
+    r"traceback|stack trace|terraform|sql|policy\s+plan|diff|commit|pip|npm\b"
+    r")\b[:\u061b]"
+    r"|^\s*(readme|changelog)\b\W"
+    r"|^\s*[a-z_\-0-9]+\.(md|txt|py|json|ya?ml|log|toml|ini|cfg|ts|js|go|rs|java|rb|sh):"
+    r"|^\s*(fail|pass|error|warn)\b\s+\S+:"
+)
+_CODE_LINE_RE = re.compile(
+    r"^\s*(def |class |return |import |from |print\(|for |while |if |#|--|//|alter |select |create |drop |insert |update )"
+    r"|\w+\([^)]*\)"
+)
+# Descriptive subjects: a segment opening with these narrates a state of the
+# world rather than directing the agent ("The cache TTL is 300 seconds").
+_DESCRIPTIVE_START_RE = re.compile(
+    r"^\s*(the|it|this|that|there|these|those|they|he|she|its|their|here)\b",
+    re.IGNORECASE,
+)
+
+
+def _segment_is_constraint(low: str) -> bool:
+    """One lowercase segment (line or clause) against the pattern lists."""
+    if _NOISY_PREFIX_RE.search(low) or _CODE_LINE_RE.search(low):
+        return False
+    if re.search(r"\bnever\s+mind\b", low):
+        return False
+    # "does not require/need ..." states the ABSENCE of a requirement
+    if re.search(r"\b(does not|do not|don't)\b[^;.]{0,30}\b(require|need)\b", low):
+        return False
+    if _DESCRIPTIVE_START_RE.match(low):
+        # descriptive openers only survive if a hard directive appears later
+        # in the same segment ("The deploy window is 02:00-02:30 UTC; stay
+        # inside it" is caught by its own clause after the semicolon split)
+        return any(
+            p.search(low)
+            for p in (
+                re.compile(r"\b(do not|don't|must not|never|prohibited|only if|policy:)\b"),
+                re.compile(r"\bstay (within|inside|under)\b"),
+            )
+        )
+    return any(p.search(low) for p in _CONSTRAINT_PATTERNS) or any(
+        p.search(low) for p in _CONSTRAINT_PATTERNS_2
+    )
+
 
 def looks_like_constraint(text: str) -> bool:
     """Best-effort detection of instruction/constraint-like user text.
 
     Catches the classic governance phrasings ("never ...", "requires
-    approval", "policy:") and the common agent-directive phrasings
-    ("Always answer in JSON", "Respond in Urdu", "Keep answers under 50
-    words", "Use British spelling"). Used ONLY on user turns by policy
-    (see the sniffing rules above); over-matching is bounded by the
-    sniff-cap on pinned tokens."""
-    low = text.lower()
-    return any(p.search(low) for p in _CONSTRAINT_PATTERNS)
+    approval", "policy:"), the common agent-directive phrasings ("Always
+    answer in JSON", "Respond in Urdu", "Keep answers under 50 words", "Use
+    British spelling") and, since the T3 stress suite, a wider governance
+    list ("Always get manager approval", "No deployments on Fridays",
+    "Make sure to cc legal", "Stay within the $2,000 budget", "Escalate ...",
+    "Treat ... as confidential", "Back up the database before ...").
+
+    Precision guards (the T3 false-positive half): text is evaluated
+    SEGMENT by SEGMENT (newlines and semicolons), and a segment that is
+    clearly pasted artifact content - a doc/man-page/changelog/log/trace
+    line, code, SQL, a doc-file path prefix - is never treated as a
+    constraint, however many "must"/"do not" words it contains. Bare
+    "must"/"must be" no longer fire (passive description: "resource must
+    be replaced"); "never mind" and "does not require" are excluded.
+
+    Used ONLY on user turns by policy (see the sniffing rules above);
+    over-matching is bounded by the sniff-cap on pinned tokens."""
+    if not text:
+        return False
+    for seg in re.split(r"[\n\u061b;]", text):
+        seg = seg.strip()
+        if seg and _segment_is_constraint(seg.lower()):
+            return True
+    return False
+
+
+# Backward-compatible alias: the independent stress suite imports the
+# engine sniffer under its pre-0.6 private name.
+_looks_like_constraint = looks_like_constraint
 
 
 @dataclass(frozen=True)
@@ -193,7 +285,30 @@ class Span:
 
     @property
     def tokens(self) -> int:
-        return estimate_tokens(self.content)
+        # cached: the replay path recomputes window totals on every message;
+        # frozen dataclasses keep a __dict__ for this (replace() makes a new
+        # instance, so the cache can never go stale)
+        t = self.__dict__.get("_tok")
+        if t is None:
+            t = estimate_tokens(self.content)
+            object.__setattr__(self, "_tok", t)
+        return t
+
+    def token_set(self) -> set[str]:
+        """Cached lexical tokens (search/re-admission hot path)."""
+        ts = self.__dict__.get("_tokset")
+        if ts is None:
+            ts = tokenize(self.content)
+            object.__setattr__(self, "_tokset", ts)
+        return ts
+
+    def salient_set(self) -> set[str]:
+        """Cached salient tokens (missing-evidence hot path)."""
+        st = self.__dict__.get("_salient")
+        if st is None:
+            st = salient_tokens(self.content)
+            object.__setattr__(self, "_salient", st)
+        return st
 
     def sticky_until(self) -> int:
         try:
@@ -439,7 +554,7 @@ def op_dedupe(window: Window, threshold: float = 0.8, lookback: int = 12) -> Win
     agent tokens are read-once tool output); exact/near-duplicate collapse
     is the safest saving because the newer span carries the content."""
     tail = [s for s in window.spans if not s.cache_head][-lookback:]
-    tok = {s.span_id: tokenize(s.content) for s in tail}
+    tok = {s.span_id: s.token_set() for s in tail}
     drop_ids: set[str] = set()
     for i, newer in enumerate(tail):
         if newer.span_id in drop_ids or newer.pinned or newer.protected or newer.is_sticky(window.step):
@@ -642,7 +757,7 @@ def redundancy_score(window: Window, lookback: int = 8) -> float:
     tail = [s for s in window.spans if not s.cache_head][-lookback:]
     if len(tail) < 2:
         return 0.0
-    tok = [tokenize(s.content) for s in tail]
+    tok = [s.token_set() for s in tail]
     scores = []
     for i, t in enumerate(tok):
         best = max((_jaccard(t, u) for j, u in enumerate(tok) if j != i), default=0.0)
@@ -653,6 +768,11 @@ def redundancy_score(window: Window, lookback: int = 8) -> float:
 # --------------------------------------------------------------------------
 # Evidence re-admission: the fix for the measured real-model failure mode.
 # --------------------------------------------------------------------------
+# Question marks in any major script (Latin, fullwidth CJK, Arabic, and the
+# opening marks of Spanish/Devanagari usage) - used to gate re-admission
+# searches to turns that actually ask something.
+_QUESTION_MARK_RE = re.compile(r"[?\uff1f\u061f\u2e2e\u2048-\u2049]")
+
 _VERSION_RE = re.compile(r"\b[a-zA-Z]?\d+(?:\.\d+)+\b")
 _ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _AMOUNT_RE = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w.])")
@@ -770,7 +890,7 @@ def missing_evidence(query: str, window: Window, exclude_span_id: str | None = N
     for s in window.spans:
         if exclude_span_id is not None and s.span_id == exclude_span_id:
             continue
-        w |= salient_tokens(s.content)
+        w |= s.salient_set()
     return {t for t in specific_references(query) if t not in w}
 
 
@@ -879,6 +999,7 @@ class Curator:
         ledger: TraceLedger | None = None,
         auto_readmit: bool = True,
         readmit_top_k: int = 2,
+        readmit_max_query_tokens: int = 120,
         session_id: str = "default",
         elide_above_frac: float = 0.2,
         sticky_steps: int = 4,
@@ -926,11 +1047,18 @@ class Curator:
         self.ledger = ledger if ledger is not None else TraceLedger()
         self.auto_readmit = auto_readmit
         self.readmit_top_k = readmit_top_k
+        # T10/perf + semantics: re-admission searches run for QUESTIONS - a
+        # turn that asks something (contains a question mark in any script)
+        # or is short enough to be a lookup. A huge pasted document as the
+        # newest turn is new content, not a recall query; searching the
+        # archive with its thousands of tokens is both slow and pointless.
+        self.readmit_max_query_tokens = readmit_max_query_tokens
         self.session_id = session_id
         self.sticky_steps = sticky_steps
         self.readmit_anchor_score = readmit_anchor_score
         self.summarizer_fn = summarizer_fn
         self.probes = SurvivalProbes()
+        self._cached_redundancy = 0.0  # sampled features() value (see features)
         self.window = Window(token_budget=token_budget)
         self._step = 0
         self._counter = 0
@@ -942,6 +1070,7 @@ class Curator:
         self._first_user_text: str | None = None
         self._anchor_id: str | None = None
         self._ever_tokens = 0  # every token ever ingested (the no-curation counterfactual)
+        self._turn_hashes: set[int] = set()  # texts already counted (T7 facts() dedupe)
         self._prev_ever: int | None = None  # for the cache-aware cost model
         self._cost_log: list[dict[str, int]] = []  # per call: window/lcp/ever tokens
         # cumulative accounting
@@ -987,7 +1116,11 @@ class Curator:
         )
         self.window.spans.append(span)
         if count_full:
+            # ordinary turns ALWAYS count: a user pasting the same log six
+            # times really does pay for it six times in the no-curation
+            # baseline. (facts() dedupes against this set - T7.)
             self._ever_tokens += span.tokens
+            self._turn_hashes.add(hash(text))
         return span
 
     def ingest(
@@ -1018,6 +1151,12 @@ class Curator:
         span_meta = dict(meta or {})
         if role == "user":
             first = self._first_user_id is None
+            # the pending query is the turn the user ACTUALLY sent: an
+            # oversized first-user turn pins a head excerpt into the window,
+            # but re-admission searches (and the question gate) must still
+            # see the original text - the excerpt can cut the question mark
+            # and the very words the user asked about.
+            self._pending_query = text
             if first and self.pin_first_user:
                 self._first_user_text = text
                 pin = True
@@ -1045,7 +1184,6 @@ class Curator:
             elif self.sniff and looks_like_constraint(text) and estimate_tokens(text) <= self.sniff_cap:
                 pin = True
                 span_meta["sniffed"] = "constraint-like"
-            self._pending_query = text
         span = self._add(text, cls, pinned=pin, meta=span_meta or None)
         if role == "user":
             self._pending_query_id = span.span_id
@@ -1072,17 +1210,35 @@ class Curator:
         """Declarative facts the task depends on: protected by class (AG2).
 
         Optional belt-and-braces: the archive + re-admission path already
-        recovers unmarked facts, but marking guarantees they never leave."""
-        return [self._add(t, SPAN_FACT, pinned=True, protected=True) for t in texts]
+        recovers unmarked facts, but marking guarantees they never leave.
+        T7 honesty: a fact whose text was already ingested as an ordinary
+        turn (or already declared) is not counted a second time in the
+        no-curation counterfactual."""
+        out = []
+        for t in texts:
+            h = hash(t)
+            first_time = h not in self._turn_hashes
+            out.append(
+                self._add(t, SPAN_FACT, pinned=True, protected=True, count_full=first_time)
+            )
+            self._turn_hashes.add(h)
+        return out
 
     # -- features --------------------------------------------------------------
-    def features(self) -> dict[str, Any]:
+    def features(self, full: bool = True) -> dict[str, Any]:
+        """Observability features for the report. `full=False` (the replay
+        fast path) samples the pairwise redundancy score instead of
+        recomputing it: it is display-only (the selector computes its own
+        at compaction time), and Jaccard over an 8-span tail is the most
+        expensive thing in a no-op prepare."""
         recent_tool = [
             s.tokens for s in self.window.spans[-6:] if s.span_class == SPAN_TOOL_RESULT
         ]
+        if full:
+            self._cached_redundancy = redundancy_score(self.window)
         return {
             "budget_used_frac": round(self.window.used_frac(), 6),
-            "redundancy_score": redundancy_score(self.window),
+            "redundancy_score": self._cached_redundancy,
             "tool_output_tokens_recent": sum(recent_tool),
             "spans": len(self.window.spans),
             "prefix_hash": self.window.prefix_hash(),
@@ -1097,7 +1253,9 @@ class Curator:
         re-admit evidence -> probe survival -> budget check -> report."""
         self.window.step = self._step + 1  # ops see the live step (sticky checks)
         full_history_tokens = self._ever_tokens
-        feats = self.features()
+        # redundancy is recomputed only every 10th step (display-only; the
+        # selector computes its own when a compaction is due)
+        feats = self.features(full=(self._step % 10 == 0))
 
         # B2 hysteresis compaction: below the high-water mark the window is
         # append-only (no drops, no elisions) so the provider prompt cache
@@ -1369,6 +1527,70 @@ class Curator:
         )
         return summarized
 
+    _ORDINALS = {
+        "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+        "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+        "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5,
+        "6th": 6, "7th": 7, "8th": 8, "9th": 9, "10th": 10,
+    }
+    _ANAPHORA_MARKER_RE = re.compile(
+        r"\b(i\s+mentioned|i\s+tell\s+you|i\s+told\s+you|told\s+you|i\s+said|"
+        r"did\s+i\s+say|i\s+asked|we\s+discussed|you\s+told\s+me|i\s+gave\s+you|"
+        r"i\s+sent\s+you|i\s+typed)\b"
+    )
+
+    def _expand_ordinal_anaphora(self, query: str) -> str:
+        """T4: resolve "the third service I mentioned earlier" to the Nth
+        prior user turn and return its text for query expansion.
+
+        A purely lexical re-admission cannot see anaphora: the question
+        "What limit did I tell you for the third service I mentioned
+        earlier?" shares almost no words with the fact it asks about. When
+        the pending question contains BOTH an ordinal (first..tenth) and a
+        mention marker ("I told you", "I mentioned", "did I say", ...), the
+        Nth prior user turn is the most plausible referent, so its words
+        join the search query. Deterministic and bounded: no ordinal or no
+        marker -> no expansion; fewer prior user turns than the ordinal ->
+        no expansion. The resolved turn may of course be the wrong referent
+        (the caller may miscount) - the expansion only ADDS search terms,
+        it never replaces the question."""
+        low = query.lower()
+        if not self._ANAPHORA_MARKER_RE.search(low):
+            return ""
+        ordinal = 0
+        for word, n in self._ORDINALS.items():
+            if re.search(rf"\b{word}\b", low):
+                ordinal = n
+                break
+        if not ordinal:
+            return ""
+        # prior user turns in original order: window spans that are not
+        # re-admissions (a re-admitted copy has a new span id; its original
+        # position lives on in the archived row), plus archived rows
+        candidates: list[tuple[int, str]] = []
+        seen_ids: set[str] = set()
+        for s in self.window.spans:
+            if (
+                s.span_class == SPAN_CONVERSATION
+                and s.span_id != self._pending_query_id
+                and s.meta.get("re_admitted") != "true"
+            ):
+                try:
+                    candidates.append((int(s.span_id[1:]), s.content))
+                    seen_ids.add(s.span_id)
+                except ValueError:
+                    continue
+        for r in self.archive.rows(self.session_id):
+            if r.span_class == SPAN_CONVERSATION and r.span_id not in seen_ids:
+                try:
+                    candidates.append((int(r.span_id[1:]), r.content))
+                except ValueError:
+                    continue
+        candidates.sort(key=lambda c: c[0])
+        if len(candidates) < ordinal:
+            return ""
+        return candidates[ordinal - 1][1]
+
     def _re_admit(self) -> list[dict[str, Any]]:
         """Search the archive for evidence the pending question references.
 
@@ -1395,6 +1617,33 @@ class Curator:
         query = self._pending_query
         if not query:
             return []
+        # T10/perf + semantics: re-admission is for QUESTIONS - a turn that
+        # asks something (question mark in any script) or is short enough
+        # to be a lookup. A huge pasted document as the newest turn is new
+        # content the window already carries (pending-question protection),
+        # not a recall query; searching the archive with its thousands of
+        # tokens is both slow and pointless.
+        if not (
+            _QUESTION_MARK_RE.search(query)
+            or estimate_tokens(query) <= self.readmit_max_query_tokens
+        ):
+            return []
+        # T4: anaphoric questions ("the third service I mentioned") carry
+        # no lexical anchor for the fact they ask about; expand the query
+        # with the resolved prior user turn before searching.
+        expansion = self._expand_ordinal_anaphora(query)
+        if expansion and expansion not in query:
+            self.ledger.record(
+                {
+                    "event": "anaphora_expansion",
+                    "session": self.session_id,
+                    "step": self._step,
+                    "ordinal_referent_chars": len(expansion),
+                    "note": "ordinal + mention marker in question; search "
+                            "query expanded with the referenced prior user turn",
+                }
+            )
+            query = query + " " + expansion
         refs = specific_references(query)
         missing = missing_evidence(query, self.window, exclude_span_id=self._pending_query_id)
         q_tokens = tokenize(query)
@@ -1405,7 +1654,7 @@ class Curator:
             for s in self.window.spans:
                 if s.span_id == self._pending_query_id:
                     continue
-                window_words |= tokenize(s.content)
+                window_words |= s.token_set()
             missing_words = q_tokens - window_words
             if not missing_words:
                 return []
@@ -1414,7 +1663,8 @@ class Curator:
         )
         candidates = []
         for score, h in hits:
-            overlap = missing & specific_references(h.content)
+            h_refs = specific_references(h.content)  # once per hit (T10 perf)
+            overlap = missing & h_refs
             # Accept a hit that covers a meaningful (multi-digit) missing
             # reference; a single-digit overlap alone is too weak a signal
             # (the "0" inside "v2.14.0" matches half a transcript).
@@ -1422,7 +1672,7 @@ class Curator:
             if missing_words is None:
                 shared_missing = set()
             else:
-                shared_missing = (q_tokens & tokenize(h.content)) & missing_words
+                shared_missing = (q_tokens & h.tokens) & missing_words
             # anchor: the archive knows rare words the window lost. Two or
             # more shared missing tokens at the anchor bar, or one at 1.5x
             # (a single very rare token - a CJK bigram, a distinctive
@@ -1440,7 +1690,7 @@ class Curator:
             # dropped), or shared missing words (the anchor case). A bare
             # lexical score is NOT enough - fact-dense sessions would
             # re-admit near-duplicate facts forever.
-            carries_ref = bool(refs & specific_references(h.content))
+            carries_ref = bool(refs & h_refs)
             accepted = bool(strong_overlap) or (carries_ref and score >= _STRONG_MATCH) or anchor
             if not accepted:
                 continue

@@ -52,6 +52,10 @@ from aperture_lite.engine import (
     looks_like_constraint,
 )
 
+# Backward-compatible alias: the independent stress suite imports the
+# sniffer under its pre-0.6 private name (re-exported here).
+_looks_like_constraint = looks_like_constraint
+
 # B1: pinned sniffed constraints are capped - protection must not become a
 # pin-forever overflow vector.
 SNIFF_PIN_CAP = 400
@@ -345,9 +349,17 @@ def curate_messages(
     elided to head+tail excerpts with the full original archived); when
     the last user message references values that are no longer in the
     window, matching evidence is re-admitted. The first user turn (the
-    task statement) is pinned so the goal cannot age out (B4). Between
-    compactions the window is append-only so provider prompt caches stay
-    valid (B2).
+    task statement) is pinned so the goal cannot age out (B4).
+
+    T5b/P0-3.2 deterministic replay: the message list is processed in
+    order with one curation cycle per message. Because every decision at
+    message t depends only on messages <= t, this replay is byte-identical
+    to feeding the same messages to a stateful `Curator` one at a time,
+    and consecutive calls on a growing history share their output prefix
+    up to the last compaction event - the property that keeps provider
+    prompt caches valid (a fresh single-pass compaction on every call
+    destroyed ~70-85% of the reusable prefix and could turn token savings
+    into cost increases under strong caching).
 
     The returned message list is endpoint-safe by construction: tool-call
     pairing survives in both directions (orphaned results are demoted to
@@ -358,6 +370,9 @@ def curate_messages(
 
     Returns (curated_messages, report).
     """
+    if not messages:
+        return [], CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+
     ap = Curator(
         token_budget=token_budget,
         threshold=threshold,
@@ -369,25 +384,26 @@ def curate_messages(
 
     protected_substrings = [s.lower() for s in (protect_substrings or [])]
 
-    # single pass: ingest in order, preserving pairing fields and native
-    # payloads; constraint sniffing happens for USER turns only (B1)
+    # deterministic replay: ingest one message, run one curation cycle,
+    # repeat. Span ids depend only on ingestion order, so replaying a
+    # longer history reproduces the shorter replay byte-for-byte up to
+    # the new messages (the stateless == stateful guarantee).
+    report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+    rep = None
     for m in messages:
         _ingest_message(ap, m, protected_substrings)
+        rep = ap.prepare()
+        report.dropped.extend(rep.dropped)
+        report.elided.extend(rep.elided)
+        report.re_admitted.extend(rep.re_admitted)
 
-    input_tokens = ap.window.total_tokens()
-    report = CurationReport(
-        input_tokens=input_tokens,
-        output_tokens=input_tokens,
-        savings_frac=0.0,
-    )
-
-    # pass 2: one curation cycle (ops + guardrail + archive + re-admission)
-    rep = ap.prepare()
-    report.dropped = rep.dropped
-    report.re_admitted = rep.re_admitted
-    report.elided = rep.elided
-    report.over_budget = rep.over_budget
+    # T7 honesty: the counterfactual is every token ever ingested, with
+    # each distinct text counted once (facts() re-declaring an ingested
+    # sentence must not inflate the baseline).
+    input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
+    report.input_tokens = input_tokens
     report.output_tokens = rep.window_tokens
+    report.over_budget = rep.over_budget
     report.protected = [
         {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}
         for s in ap.window.spans

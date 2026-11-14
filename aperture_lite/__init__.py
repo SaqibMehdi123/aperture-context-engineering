@@ -55,7 +55,7 @@ from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 __all__ = [
     "__version__",

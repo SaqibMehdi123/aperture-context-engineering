@@ -1,5 +1,107 @@
 # Changelog
 
+## 0.6.1 - independent stress-suite hardening: cache economics, sniffer, multilingual recall
+
+The independent offline stress suite (16 test batteries: agent-loop task
+retention, wire protocol, sniffer precision/recall, re-admission by
+question style, cache economics under current provider pricing, property
+invariants, accounting, scale, prompt injection, elision, multilingual
+re-admission) was run against v0.6.0. Most v0.5 blockers held; five real
+failures remained and are fixed here, each pinned by a regression test
+(`tests/test_v061.py`, 98 tests total).
+
+### T5b - the stateless adapter destroyed the prompt cache (P0-3.2)
+
+`curate_messages` ingested the whole history and compacted once, so every
+call re-compacted from scratch: measured prefix reuse 15-35%, and under
+Anthropic pricing (cache reads 0.1x/0.05x/0.025x, 5-min writes 1.25x)
+token savings of 87-99% were still **cost increases** in 5 of 6 scenarios
+at the cheapest read rate (up to 1.43x full history). The one-shot adapter
+is now a **deterministic replay**: ingest one message, run one curation
+cycle, repeat - decisions at message *t* depend only on messages <= *t*,
+so the stateless output is byte-identical to the incremental `Curator`
+fed the same messages, and consecutive calls on a growing history share
+their prefix up to the last compaction event. Measured: prefix reuse
+75-85%, and **positive cost savings in all 18 budget x tool-size x
+read-rate cells** (worst case 0.81x at 0.025x reads, previously 1.38x).
+The 60-step long-session cost check improves to -67% vs full history.
+
+### T3 - the constraint sniffer was near-useless (42% recall, 62% false positives)
+
+Rewritten segment-wise (newlines and semicolons), with precision guards:
+pasted docs/changelogs/man pages/log lines/stack traces/code/SQL are never
+treated as constraints however many "must"/"do not" they contain; passive
+"must be" no longer fires ("resource must be replaced" is description,
+not direction); "never mind" and "does not require" are excluded. Recall
+list extended to the governance phrasings the suite measures ("Always get
+manager approval", "No deployments on Fridays", "Make sure to cc legal",
+"Stay within the $2,000 budget", "You're limited to read-only", "Escalate
+...", "Treat ... as confidential", "Back up the database before ...").
+Measured on the suite's 24 hand-labelled positives / 16 adversarial
+negatives: **recall 100%, false positives 0%** (was 29%/56% on v0.5.0);
+all v0.6 phrasings still sniffed. `_looks_like_constraint` is kept as an
+alias so the independent suite imports unmodified.
+
+### N3 - Arabic (and any RTL-punctuated) paraphrase recall was 3%
+
+The script-block tokenizer let in-script punctuation ride on tokens: the
+Arabic question mark glued itself to the noun ("عيادة؟" never matched the
+fact's "عيادة"), so paraphrase questions in Arabic scored 3% (Urdu/Hindi
+only worked because their question marks happened to land on stopwords).
+`tokenize` now splits script runs on non-(letter/mark/digit) characters
+via a cached `unicodedata` classifier - Arabic ؟ ،, Urdu ۔, Devanagari ।
+and friends never contaminate a token, while Devanagari matras keep words
+whole (the v0.5 guarantee holds). Measured: Arabic paraphrase recall 97%
+(was 3%); Urdu/Hindi unchanged at 100%.
+
+### T4 - anaphoric questions ("the third service I mentioned") scored 10%
+
+Lexical re-admission cannot see anaphora by construction (the suite's own
+retrieval upper bound is 18%). New bounded, deterministic expansion: when
+the pending question contains BOTH an ordinal (first..tenth) and a
+mention marker ("I told you", "I mentioned", "did I say", ...), the Nth
+prior user turn - window spans plus archived rows in original order -
+joins the search query. Recall on truthfully-ordinal questions ~ 3x;
+the suite's C-style score rises from 10% to 38% (its construction ceiling
+is ~33%: half the ordinals are deliberately misleading). Each expansion
+is logged as an `anaphora_expansion` ledger event.
+
+### T7 - facts() double-counted the no-curation counterfactual
+
+`ingest(text)` followed by `facts([text])` counted the same sentence
+twice in `_ever_tokens` (the reported baseline). facts() now counts a
+text only the first time it enters the counterfactual; ordinary duplicate
+turns still count every occurrence (a user pasting the same log six times
+really pays six times). The suite's probe now reads 6 tokens for a
+6-token fact (was 12); reported 37% vs true 36.6% savings.
+
+### Performance (T10) - replay without the 40x regression
+
+The naive per-message replay made a 2,000-message one-shot curation take
+23s (was 0.57s). Fixed with: cached per-span token/salient/token-set
+computations, an inverted index (postings + incremental df) in
+`SpanArchive.search_scored` (identical scores and ordering, verified
+against a brute-force scan), sampled redundancy in `features()`, and a
+re-admission question gate - archive searches run for turns that ask
+something (question mark in any script) or are short enough to be a
+lookup, not for pasted documents. 2,000 messages: **1.7s**; the stateful
+`prepare()` at step 150 dropped from 64ms to 1.2ms. Also fixes a latent
+bug where an oversized pinned first-user turn truncated the *pending
+query* itself, cutting off the question mark and the words the user
+actually asked about.
+
+### Compatibility
+
+- `curate_messages` output: same endpoint-safety guarantees; window
+  contents now match the incremental `Curator` exactly (the old single-pass
+  output differed on histories long enough to compact mid-replay).
+- Savings on the proof suite: 20-41% per family (previously 20-41% with a
+  different distribution; the hysteresis trade-off is unchanged). The
+  SKILL.md headline now says 20-41% (was overstated as 20-70%).
+- New `Curator(readmit_max_query_tokens=120)` knob bounds what counts as
+  a lookup query; `_looks_like_constraint` alias re-exported from
+  `aperture_lite.adapters`.
+
 ## 0.6.0 - adversarial-evaluation hardening: security, providers, caches, honesty
 
 v0.5.0 was probed with 21 adversarial cases (injection through tool

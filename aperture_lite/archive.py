@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -103,19 +104,53 @@ def _cjk_tokens(text: str) -> set[str]:
     return out
 
 
+# Word characters for script runs: Unicode letters (L*), combining marks
+# (M* - Devanagari matras, Arabic harakat) and digits (N*). Everything
+# else - the Arabic question mark "؟", comma "،", full stop "۔", the
+# Devanagari danda "।", CJK punctuation - splits the run. Block ranges
+# above INCLUDE those punctuation characters, so without this split a
+# question like "ما هو رمز الدخول إلى عيادة؟" produces the token
+# "عيادة؟" which never matches the fact token "عيادة" - exactly the
+# class of silent multilingual recall bug this engine exists to prevent.
+_WORDCHAR_CACHE: dict[str, bool] = {}
+
+
+def _is_word_char(ch: str) -> bool:
+    keep = _WORDCHAR_CACHE.get(ch)
+    if keep is None:
+        keep = unicodedata.category(ch)[0] in ("L", "M", "N")
+        _WORDCHAR_CACHE[ch] = keep
+    return keep
+
+
+def _script_words(text: str) -> list[str]:
+    """Script-block runs split on non-word characters (punctuation,
+    symbols, separators). ASCII-only runs are skipped: _TOKEN_RE owns them."""
+    out: list[str] = []
+    for run in _SCRIPT_WORD_RE.findall(text):
+        if run.isascii():
+            continue
+        buf: list[str] = []
+        for ch in run:
+            if _is_word_char(ch):
+                buf.append(ch)
+            elif buf:
+                out.append("".join(buf))
+                buf = []
+        if buf:
+            out.append("".join(buf))
+    return out
+
+
 def tokenize(text: str) -> set[str]:
     """Lowercase ASCII word tokens minus stopwords, CJK bigrams, and
     non-CJK script words (Arabic, Devanagari, Cyrillic, accented Latin,
-    ...) minus multilingual stopwords."""
+    ...) minus multilingual stopwords - with script punctuation
+    (؟ ، ۔ । and friends) stripped from token edges and interiors."""
     if not text:
         return set()
     ascii_tokens = {t.lower() for t in _TOKEN_RE.findall(text)} - _STOPWORDS
-    script_tokens = {
-        t.lower()
-        for t in _SCRIPT_WORD_RE.findall(text)
-        if not t.isascii()                     # ASCII runs: _TOKEN_RE's job
-        and any(ch.isalpha() for ch in t)      # drop bare punctuation runs (؟ ، ۔)
-    } - _MULTILINGUAL_STOPWORDS
+    script_tokens = {t.lower() for t in _script_words(text)} - _MULTILINGUAL_STOPWORDS
     return ascii_tokens | script_tokens | _cjk_tokens(text)
 
 
@@ -140,18 +175,36 @@ class ArchivedSpan:
 
     @property
     def tokens(self) -> set[str]:
-        return tokenize(self.content)
+        # cached: search re-tokenizes constantly and the archive can hold
+        # thousands of rows; frozen dataclasses keep a __dict__ for this
+        ts = self.__dict__.get("_tokset")
+        if ts is None:
+            ts = tokenize(self.content)
+            object.__setattr__(self, "_tokset", ts)
+        return ts
 
 
 class SpanArchive:
-    """Append-only archive with lexical search (the context plane's store)."""
+    """Append-only archive with lexical search (the context plane's store).
+
+    Search uses an incrementally maintained inverted index (token ->
+    posting list) plus per-session document frequencies, so a search costs
+    work proportional to the query's postings, not to a full re-tokenizing
+    scan of every archived span. Same scoring formula as before: sum over
+    shared tokens of idf(token) = ln(1 + n/df)."""
 
     def __init__(self) -> None:
         self._spans: dict[str, list[ArchivedSpan]] = {}
         self._keys: set[tuple[str, str, str]] = set()  # (session, span_id, reason)
+        self._df: dict[str, dict[str, int]] = {}        # session -> token -> doc freq
+        self._postings: dict[str, dict[str, list[int]]] = {}  # session -> token -> row idx
 
     def __len__(self) -> int:
         return sum(len(v) for v in self._spans.values())
+
+    def rows(self, session_id: str) -> list[ArchivedSpan]:
+        """All archived rows for a session, oldest first."""
+        return list(self._spans.get(session_id, []))
 
     def put(self, session_id: str, span, reason: str, step: int) -> ArchivedSpan:
         """Archive one dropped span (idempotent per span_id + reason).
@@ -175,7 +228,14 @@ class SpanArchive:
             reason=reason,
             dropped_at_step=step,
         )
-        self._spans.setdefault(session_id, []).append(rec)
+        rows = self._spans.setdefault(session_id, [])
+        idx = len(rows)
+        rows.append(rec)
+        df = self._df.setdefault(session_id, {})
+        postings = self._postings.setdefault(session_id, {})
+        for t in rec.tokens:
+            df[t] = df.get(t, 0) + 1
+            postings.setdefault(t, []).append(idx)
         return rec
 
     def recent(self, session_id: str, k: int = 10) -> list[ArchivedSpan]:
@@ -208,7 +268,8 @@ class SpanArchive:
 
         Score = sum over shared tokens of idf(token) (rare shared words count
         more). Returns at most `top_k` spans scoring at least `min_score`
-        (i.e. at least one meaningful shared token), best first."""
+        (i.e. at least one meaningful shared token), best first. Uses the
+        inverted index: work is proportional to the query's postings."""
         rows = self._spans.get(session_id, [])
         if not rows:
             return []
@@ -216,21 +277,23 @@ class SpanArchive:
         if not q:
             return []
 
-        # document frequency per token across this session's archive
-        df: dict[str, int] = {}
-        for r in rows:
-            for t in r.tokens:
-                df[t] = df.get(t, 0) + 1
+        df = self._df.get(session_id, {})
+        postings = self._postings.get(session_id, {})
         n = max(1, len(rows))
 
-        scored: list[tuple[float, ArchivedSpan]] = []
-        for r in rows:
-            if span_class is not None and r.span_class != span_class:
+        # accumulate scores per row via the query's posting lists
+        score_by_idx: dict[int, float] = {}
+        for t in q:
+            idf = math.log(1.0 + n / max(1, df.get(t, 1)))
+            if idf <= 0.0:
                 continue
-            score = 0.0
-            for t in q & r.tokens:
-                score += math.log(1.0 + n / max(1, df.get(t, 1)))
-            if score >= min_score:
-                scored.append((score, r))
+            for idx in postings.get(t, ()):  # rows containing t
+                score_by_idx[idx] = score_by_idx.get(idx, 0.0) + idf
+
+        scored = [
+            (score, rows[idx])
+            for idx, score in score_by_idx.items()
+            if score >= min_score and (span_class is None or rows[idx].span_class == span_class)
+        ]
         scored.sort(key=lambda pair: (-pair[0], pair[1].span_id))
         return scored[:top_k]
