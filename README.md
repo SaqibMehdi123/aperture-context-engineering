@@ -1,0 +1,161 @@
+# Aperture Context Engineering
+
+**Cut your AI agent's token bill 40-70% without losing the task.**
+
+A guardrailed context-curation runtime for any LLM agent loop that accumulates
+conversation or tool-output history: protected constraints, a searchable
+drop-archive, token-aware in-span elision, and automatic evidence re-admission -
+in six languages and four writing systems.
+
+> [!IMPORTANT]
+> This repository is the home, proof, and issue tracker for the **Aperture skill**.
+> The full runtime source is here for review and evaluation. Buy once, own the
+> version line forever, updates included: **[Get the skill - $19 intro](PRODUCT_URL_PLACEHOLDER)**
+
+---
+
+## Why this exists
+
+Two things happen when an agent session gets long:
+
+1. **Token cost explodes.** 60-90% of a typical coding-agent session's tokens are
+   tool outputs that are read once and never referenced again.
+2. **Naive truncation silently breaks the agent.** When truncation drops an early
+   fact, real models do not say "unknown" - they fabricate a plausible answer.
+   When compaction drops a safety constraint, published research
+   (arXiv:2606.22528, 1,323 episodes) shows prohibited-action rates rising from
+   0% to 30-59%.
+
+Every context-curation tool that just "drops old messages" fails both ways.
+Aperture was built to save the tokens *and* survive the failure modes.
+
+## The proof (reproducible, not quoted)
+
+The skill ships a deterministic proof suite - 4 arms x 8 task families x 2 model
+behaviors, spanning **six languages**: English, Chinese, Spanish, Arabic, Hindi,
+and Urdu (four writing systems: Latin, Han, Arabic, Devanagari). You can
+regenerate every number below with one command (`python scripts/run_eval.py`):
+
+| Arm | Task success | Token savings | Constraint survival |
+|---|---|---|---|
+| Full history (baseline) | 1.00 | 0% | 100% |
+| Naive truncation | **0.00** | 48-61% | 0% |
+| **Aperture** | **1.00** | **43-72%** | **100%** |
+
+Multilingual needle tasks (facts, bulky logs, and the final question entirely in
+each language) - naive truncation fails all five, Aperture passes all five:
+
+| Arm | Chinese | Spanish | Arabic | Hindi | Urdu |
+|---|---|---|---|---|---|
+| Naive truncation | **0.00**, 60% saved | **0.00**, 61% | **0.00**, 61% | **0.00**, 61% | **0.00**, 60% |
+| **Aperture** | **1.00, 72% saved** | **1.00, 71%** | **1.00, 64%** | **1.00, 55%** | **1.00, 64%** |
+
+The suite also asserts the curated message list is always API-valid: no orphaned
+tool messages, `tool_calls` / `tool_call_id` round-trip intact. 58 unit tests
+back the runtime (`python -m pytest tests/ -q`).
+
+Full report: [`results/eval-report.md`](results/eval-report.md)
+
+## Quickstart
+
+```bash
+git clone https://github.com/SaqibMehdi123/Aperture-Skill.git
+cd Aperture-Skill
+python scripts/run_demo.py        # narrative demo: naive fails, aperture passes
+python scripts/run_eval.py        # full proof suite (deterministic, seconds)
+python -m pytest tests/ -q        # 58 unit tests
+python scripts/audit_transcript.py examples/sample_transcript.jsonl
+```
+
+### One-shot curation (drop into an existing loop)
+
+```python
+from aperture_lite import curate_messages
+
+curated, report = curate_messages(messages, token_budget=8000,
+                                  protect_substrings=["SLA"], merge_system=True)
+response = client.chat.completions.create(model=..., messages=curated)
+print(f"saved {report.savings_frac:.0%} this call")
+```
+
+Full operating manual (loop integration, audit mode, tuning knobs,
+troubleshooting): [SKILL.md](SKILL.md). Design mapping:
+[references/architecture.md](references/architecture.md).
+
+## What's inside
+
+- `aperture_lite/` - the runtime: stdlib-only Python, zero dependencies, no
+  network, no telemetry
+- **Mode 1 - one-shot curation:** drop `curate_messages()` in front of any
+  OpenAI-style model call; `merge_system=True` for Anthropic-native layouts
+- **Mode 2 - loop integration:** the `Curator` with survival probes, sticky
+  evidence, and a JSONL trace ledger - every drop/elide/re-admit decision is
+  observable
+- **Mode 3 - advisory audit:** lint an existing transcript and see what the
+  policy would save before you change a line of code
+- 58 unit tests, the deterministic eval suite (8 task families, 6 languages), a
+  realistic sample transcript, and integration patterns for agent frameworks
+
+## Multilingual coverage
+
+Agents serve users in every language; most curation tools only see English.
+Aperture measures - not assumes - its behavior in each script:
+
+- **Chinese / Japanese / Korean** (Han and kana): character-bigram
+  tokenization, ~1 token per CJK character
+- **Spanish** (and French, German, Portuguese - accented Latin): whole-word
+  tokens, accents intact
+- **Arabic and Urdu** (Arabic script, RTL): whole-word tokens, function words
+  stopword-filtered, ~2 chars/token budgeting
+- **Hindi** (Devanagari) and the other Indic scripts: block-based matching
+  (Python's `\w` fragments Devanagari words at their matras - Aperture does not)
+- **Cyrillic, Greek, Hebrew, and more** covered by the same tokenizer
+
+Each of these has a dedicated eval family and regression tests
+([tests/test_v05.py](tests/test_v05.py)).
+
+## Security posture
+
+Snyk's ToxicSkills research found 36% of agent skills contain security flaws.
+Aperture was built to be the boring kind of safe: **stdlib-only (no pip
+installs), no network calls, no environment harvesting, no secrets, no
+obfuscation.** Every marketplace scan point maps to a clean result. See
+[SECURITY.md](SECURITY.md).
+
+## Honest scope
+
+- The bundled eval suite is deterministic and uses simulated model behaviors -
+  it proves the curation policy, not live-model benchmarks. Run it on your own
+  transcripts with the audit mode before you trust it in production.
+- It curation-guards context. It does not rewrite your prompts, pick your model,
+  or call any API by itself.
+- Live-model evidence from the parent Aperture project (Groq qwen3-27b, Gemini
+  flash free tiers): 36-60% input-token savings on the same arm design.
+
+## Get it
+
+| Edition | Price | Seats | What you get |
+|---|---|---|---|
+| Solo | **$19** intro (then $29) | 1 | Full runtime, eval suite, tests, integration guide, updates for the version line |
+| Team | **$99** | 5 | Everything, 5 seats, priority issue triage |
+
+**[Buy the Solo edition](PRODUCT_URL_PLACEHOLDER)** - instant download, 14-day
+money-back guarantee. Also available on marketplaces: [Agensi](https://agensi.io)
+| [MCP Market](https://mcpmarket.com)
+
+## Support and feedback
+
+- Bug reports and feature requests: [open an issue](../../issues) - answered
+  personally
+- Refunds within 14 days, no questions: saqibmehdi234@gmail.com
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+
+If Aperture pays for itself on your first long session, a star helps other
+builders find it.
+
+## License
+
+Copyright (c) 2026 Saqib Mehdi. All rights reserved. Source-available for
+evaluation and review; commercial and production use requires the paid edition -
+see [LICENSE](LICENSE) and [LICENSE-EULA.md](LICENSE-EULA.md). Nothing here
+implies affiliation with or endorsement by Anthropic.

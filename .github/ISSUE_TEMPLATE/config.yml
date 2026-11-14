@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Refund request (14 days, no questions)
+    url: mailto:{{SUPPORT_EMAIL}}
+    about: Email directly - do not open an issue for refunds.
+  - name: Purchase / pricing questions
+    url: {{PRODUCT_URL}}
+    about: See the sales page for editions, pricing, and what's included.

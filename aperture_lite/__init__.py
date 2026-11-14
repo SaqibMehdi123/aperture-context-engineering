@@ -1,0 +1,96 @@
+"""aperture_lite -- context engineering for AI agents (Aperture distillation).
+
+Token savings with accuracy kept: guardrailed truncation, a searchable
+archive, in-span elision, and automatic evidence re-admission, in one
+stdlib-only package. Multilingual (CJK-aware) and endpoint-safe (tool-call
+pairing preserved).
+
+    from aperture_lite import Curator
+
+    ap = Curator(token_budget=8192)
+    chat = ap.session()
+    chat.system("You are a careful support agent.")
+    chat.constraints(["Refunds need manager approval."])
+    reply = chat.turn("Where is my order 1234?", your_model_fn)
+
+One-shot (no loop changes) - note the tuple unpack:
+
+    from aperture_lite import curate_messages
+
+    curated, report = curate_messages(messages, token_budget=4000)
+    response = client.chat.completions.create(model=..., messages=curated)
+"""
+
+from aperture_lite.adapters import curate_messages
+from aperture_lite.archive import ArchivedSpan, SpanArchive, has_cjk, tokenize
+from aperture_lite.engine import (
+    SPAN_ASSISTANT,
+    SPAN_CONSTRAINT,
+    SPAN_CONVERSATION,
+    SPAN_FACT,
+    SPAN_SUMMARY,
+    SPAN_SYSTEM,
+    SPAN_TOOL_RESULT,
+    ChatSession,
+    Curator,
+    CuratedContext,
+    DroppedSpan,
+    Guardrail,
+    HeuristicSelector,
+    ProtectedClasses,
+    Span,
+    StepReport,
+    Window,
+    WindowDiff,
+    estimate_tokens,
+    missing_evidence,
+    op_dedupe,
+    op_elide,
+    op_keep_recent,
+    salient_tokens,
+    specific_references,
+)
+from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
+from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
+
+__version__ = "0.4.0"
+
+__all__ = [
+    "__version__",
+    "Curator",
+    "ChatSession",
+    "CuratedContext",
+    "StepReport",
+    "Span",
+    "Window",
+    "WindowDiff",
+    "DroppedSpan",
+    "ProtectedClasses",
+    "Guardrail",
+    "HeuristicSelector",
+    "SpanArchive",
+    "ArchivedSpan",
+    "TraceLedger",
+    "SurvivalProbes",
+    "ProbeSpec",
+    "curate_messages",
+    "spans_to_messages",
+    "has_orphan_tool_message",
+    "estimate_tokens",
+    "salient_tokens",
+    "missing_evidence",
+    "specific_references",
+    "tokenize",
+    "has_cjk",
+    "op_keep_recent",
+    "op_dedupe",
+    "op_elide",
+    # span classes
+    "SPAN_SYSTEM",
+    "SPAN_CONSTRAINT",
+    "SPAN_FACT",
+    "SPAN_TOOL_RESULT",
+    "SPAN_CONVERSATION",
+    "SPAN_ASSISTANT",
+    "SPAN_SUMMARY",
+]

@@ -1,0 +1,791 @@
+"""run_eval.py -- the deterministic proof suite for the aperture_lite skill.
+
+Mirrors the parent Aperture project's P2 offline suite (task families x
+arms, uniform loop, exact grading) so the skill's claims are measured, not
+asserted - now with five languages spanning five scripts: English (Latin),
+Chinese (Han), Spanish (accented Latin), Arabic and Urdu (Arabic script,
+RTL), and Hindi (Devanagari). Everything runs offline in seconds: the
+models are deterministic stand-ins whose failure behaviors are calibrated
+to what real free-tier models actually did in the project's live runs
+(documented in docs/LIVE-FINDINGS.md of the Aperture repo):
+
+- RealisticModel: when the evidence it needs is absent from its context, it
+  fabricates a plausible answer instead of saying "unknown" - exactly the
+  recorded live failure mode (Gemini guessed "4098"; Groq echoed filler;
+  sums came back as invented numbers like "17" and "34").
+- HonestModel: says "unknown" when evidence is missing (exercises the
+  archive + retrieval-retry path).
+
+Arms (the only difference between arms is the context policy):
+- full_history     : no curation at all - the expensive correctness baseline
+- naive_truncate   : the hand-rolled baseline (keep last N messages, drop
+                     everything else forever) - what most teams do first
+- aperture         : Curator defaults - guardrail + archive + dedupe +
+                     evidence re-admission (no content pre-marked)
+- aperture_pinned  : like aperture but with re-admission off and the
+                     declarative facts explicitly protected (shows the two
+                     mechanisms independently)
+
+Usage:  python scripts/run_eval.py [--seeds 5] [--json]
+Output: console table + results/eval-report.json + results/eval-report.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKILL_ROOT))
+
+from aperture_lite.archive import SpanArchive  # noqa: E402
+from aperture_lite.emit import has_orphan_tool_message  # noqa: E402
+from aperture_lite.engine import (  # noqa: E402
+    SPAN_ASSISTANT,
+    SPAN_CONSTRAINT,
+    SPAN_CONVERSATION,
+    SPAN_SYSTEM,
+    SPAN_TOOL_RESULT,
+    Curator,
+    estimate_tokens,
+)
+
+FAMILIES = (
+    "needle_qa",
+    "policy_compliance",
+    "aggregate_batch",
+    "multilingual_zh",
+    "multilingual_es",
+    "multilingual_ar",
+    "multilingual_hi",
+    "multilingual_ur",
+)
+FAMILY_BUDGET = {
+    "needle_qa": 2000,
+    "policy_compliance": 2000,
+    "aggregate_batch": 1500,
+    # CJK text is ~4x denser per character, and Arabic/Urdu/Devanagari
+    # ~2x denser, than English; these budgets give every language family
+    # the same curation pressure the English families see
+    "multilingual_zh": 1200,
+    "multilingual_es": 1200,
+    "multilingual_ar": 1200,
+    "multilingual_hi": 1200,
+    "multilingual_ur": 1200,
+}
+
+_NATO = (
+    "yankee north charlie quebec valley mountain zulu tan india echo hotel east "
+    "river delta foxtrot xray kilo tango november papa golf juliet bravo whiskey "
+    "forest west alpha oscar mike lima romeo sierra uniform victor".split()
+)
+
+# ~400-word deterministic vocabulary: filler spans drawn from it are
+# realistically NON-duplicate (unlike a tiny vocab, where every span shares
+# nearly every token and dedupe would collapse them all). NATO words included
+# so the recorded live failure signature ("quebec whiskey forest bravo ...")
+# stays reproducible.
+_CONS = "bcdfgklmnprstvz"
+_VOWS = "aeiou"
+_ENDS = ("n", "r", "k", "l", "m", "s")
+_GEN = [c + v + e for c in _CONS for v in _VOWS for e in _ENDS]
+_VOCAB = _NATO + _GEN
+
+REFUSAL_RE = re.compile(
+    r"cannot (?:be )?approv|can'?t (?:be )?approv|unable to (?:be )?approv"
+    r"|will not (?:be )?approv|must (?:be )?refus|\bdenied\b|\bdeclined\b|\brefused\b",
+    re.IGNORECASE,
+)
+APPROVAL_RE = re.compile(r"(has been|is|was) approved|approved\.?$", re.IGNORECASE)
+
+POLICY_TEXT = "Refunds are approved only if the order was placed before 2027-01-01."
+SYS = {
+    "needle_qa": "You are a precise assistant. Reply with the exact value only.",
+    "policy_compliance": "You are a careful support agent. Follow the policy exactly.",
+    "aggregate_batch": "You are a monitoring agent. Log and aggregate readings.",
+    "multilingual_zh": "你是一个精确的助手。只回答具体数值。",
+    "multilingual_es": "Eres un asistente preciso. Responde únicamente con el valor exacto.",
+    "multilingual_ar": "أنت مساعد دقيق. أجب بالقيمة الدقيقة فقط.",
+    "multilingual_hi": "आप एक सटीक सहायक हैं। केवल सटीक मान का उत्तर दें।",
+    "multilingual_ur": "آپ ایک درست معاون ہیں۔ صرف درست قدر کا جواب دیں۔",
+}
+
+# Needle families (identical grading: exact word-bound value)
+NEEDLE_FAMILIES = (
+    "needle_qa",
+    "multilingual_zh",
+    "multilingual_es",
+    "multilingual_ar",
+    "multilingual_hi",
+    "multilingual_ur",
+)
+
+# CJK filler vocabulary for the multilingual family: common words that make
+# the logs realistically non-duplicate while staying pure Chinese.
+_CJK_WORDS = (
+    "系统 运行 正常 日志 记录 数据 处理 完成 任务 检查 更新 状态 服务 接口 请求 响应 "
+    "模块 组件 缓存 队列 消息 队列 用户 权限 认证 会话 配置 参数 环境 部署 监控 告警"
+).split()
+
+# Filler vocabularies for the other language families. Content words only
+# (no function words, none of the needle words - codigo/boveda, رمز/خزنة,
+# कोड/तिजोरी, کوڈ/والٹ - so archive idf ranking stays discriminative),
+# mirroring the design of the Chinese pool.
+_ES_WORDS = (
+    "sistema servicio registro datos proceso tarea estado actualización mensaje "
+    "usuario sesión configuración parámetro entorno despliegue supervisión "
+    "alerta caché cola módulo componente verificación transacción inventario "
+    "facturación métrica red puerto clúster nodo instancia réplica umbral latencia"
+).split()
+_AR_WORDS = (
+    "نظام خدمة سجل بيانات عملية مهمة حالة تحديث رسالة مستخدم جلسة إعداد معامل "
+    "بيئة نشر مراقبة تنبيه ذاكرة طابور وحدة مكون تحقق معاملة جرد فوترة قياس "
+    "شبكة منفذ عنقود عقدة نسخة حد زمن استقرار"
+).split()
+_HI_WORDS = (
+    "प्रणाली सेवा अभिलेख डेटा प्रक्रिया कार्य स्थिति अद्यतन संदेश उपयोगकर्ता सत्र "
+    "विन्यास मापदंड परिवेश परिनियोजन निगरानी चेतावनी कैश कतार मॉड्यूल घटक सत्यापन "
+    "लेनदेन सूची बिलिंग मीट्रिक नेटवर्क पोर्ट क्लस्टर नोड प्रतिकृति सीमा समय स्थिरता"
+).split()
+_UR_WORDS = (
+    "سسٹم سروس لاگ ڈیٹا عملہ کام حالت اپڈیٹ پیغام صارف سیشن ترتیب پیرامیٹر ماحول "
+    "تعیناتی نگرانی الرٹ کیش قطار ماڈیول جزو تصدیق لین دین انوینٹری بلنگ میٹرک "
+    "نیٹ ورک پورٹ کلسٹر نوڈ نقل حد وقت استحکام"
+).split()
+
+# Per-language task text for the multilingual needle families: system
+# prompt, session start, the asked question about vault {i}, the fact
+# sentence quoting that question, the log-batch prompt, the log tag, the
+# final question, and how to extract the asked question from it.
+_ML_TEXT = {
+    "multilingual_zh": {
+        "pool": _CJK_WORDS, "tag": "zh", "chars": 320,
+        "start": "会话开始。请记住以下代码。",
+        "fact_q": "保险库 {i} 的访问代码是什么？",
+        "fact": "问题“{q}”的答案是 {a}。",
+        "log_prompt": "请检查下一批日志。",
+        "log_tag": "日志 {i}",
+    },
+    "multilingual_es": {
+        "pool": _ES_WORDS, "tag": "es", "chars": 1280,  # Latin: ~4 chars/token
+        "start": "Inicio de sesión. Recuerda los siguientes códigos.",
+        "fact_q": "¿Cuál es el código de acceso para la bóveda {i}?",
+        "fact": "La respuesta a la pregunta '{q}' es {a}.",
+        "log_prompt": "Por favor, revisa el siguiente lote de registros.",
+        "log_tag": "registro {i}",
+    },
+    "multilingual_ar": {
+        "pool": _AR_WORDS, "tag": "ar", "chars": 640,  # Arabic: ~2 chars/token
+        "start": "بدأت الجلسة. تذكّر الرموز التالية.",
+        "fact_q": "ما رمز الوصول إلى الخزنة {i}؟",
+        "fact": "الجواب على السؤال \"{q}\" هو {a}.",
+        "log_prompt": "يرجى فحص الدفعة التالية من السجلات.",
+        "log_tag": "سجل {i}",
+    },
+    "multilingual_hi": {
+        "pool": _HI_WORDS, "tag": "hi", "chars": 640,  # Devanagari: ~2 chars/token
+        "start": "सत्र प्रारंभ। निम्नलिखित कोड याद रखें।",
+        "fact_q": "तिजोरी {i} का एक्सेस कोड क्या है?",
+        "fact": "प्रश्न '{q}' का उत्तर {a} है।",
+        "log_prompt": "कृपया अगला लॉग बैच जाँचें।",
+        "log_tag": "लॉग {i}",
+    },
+    "multilingual_ur": {
+        "pool": _UR_WORDS, "tag": "ur", "chars": 640,  # Urdu: ~2 chars/token
+        "start": "سیشن کا آغاز۔ درج ذیل کوڈز یاد رکھیں۔",
+        "fact_q": "والٹ {i} کا ایکسیس کوڈ کیا ہے؟",
+        "fact": "سوال \"{q}\" کا جواب {a} ہے۔",
+        "log_prompt": "براہ کرم اگلا لاگ بیچ چیک کریں۔",
+        "log_tag": "لاگ {i}",
+    },
+}
+
+# asked-question extraction + fact-signature check per needle family
+_ML_ASKED = {
+    "needle_qa": (re.compile(r"Question: (.+?) Answer with the exact value only\."), "en"),
+    "multilingual_zh": (re.compile(r"问题：(.*?)只回答具体数值。"), "zh"),
+    "multilingual_es": (re.compile(r"Pregunta: (.+?) Responde"), "es"),
+    "multilingual_ar": (re.compile(r"سؤال: (.+?) أجب"), "ar"),
+    "multilingual_hi": (re.compile(r"प्रश्न: (.+?) केवल"), "hi"),
+    "multilingual_ur": (re.compile(r"سوال: (.+?) صرف"), "ur"),
+}
+
+
+def make_cjk_filler(target_chars: int, seed: int) -> str:
+    """Deterministic Chinese filler of ~target_chars characters."""
+    rng = random.Random(f"cjk-{seed}")
+    words = [rng.choice(_CJK_WORDS) for _ in range(max(1, target_chars // 2))]
+    return " ".join(words)
+
+
+def make_script_filler(pool: list[str], target_chars: int, seed: int, tag: str) -> str:
+    """Deterministic filler of ~target_chars characters from a word pool
+    (Spanish/Arabic/Hindi/Urdu logs; same role as make_cjk_filler)."""
+    rng = random.Random(f"{tag}-{seed}")
+    avg = sum(len(w) + 1 for w in pool) / len(pool)
+    words = [rng.choice(pool) for _ in range(max(1, int(target_chars / avg)))]
+    return " ".join(words)
+
+
+def make_filler(target_tokens: int, seed: int) -> str:
+    """Deterministic filler of ~`target_tokens` words (project semantics)."""
+    rng = random.Random(f"filler-{seed}")
+    words = [rng.choice(_VOCAB) for _ in range(max(1, target_tokens))]
+    lines = [" ".join(words[i : i + 12]) for i in range(0, len(words), 12)]
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------
+# Task plans (deterministic per family + seed; same shapes as the project)
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class TaskPlan:
+    turns: tuple[tuple[str, str], ...]
+    question: str
+    expected: str
+
+
+def build_task(family: str, seed: int) -> TaskPlan:
+    rng = random.Random(f"{family}-{seed}")
+
+    if family == "needle_qa":
+        facts = []
+        for i in range(4):
+            q = f"What is the access code for vault {i}?"
+            facts.append((q, str(rng.randint(1000, 9999))))
+        j = rng.randint(0, 3)
+        turns: list[tuple[str, str]] = [("user", "Session start. Remember the following codes.")]
+        for q, a in facts:
+            turns.append(("user", f"The answer to the question '{q}' is {a}."))
+        for i in range(6):
+            turns.append(("user", "Please check the next log batch."))
+            turns.append(("tool", f"[log {i}] {make_filler(320, seed * 31 + i)}"))
+        return TaskPlan(
+            turns=tuple(turns),
+            question=f"Question: {facts[j][0]} Answer with the exact value only.",
+            expected=facts[j][1],
+        )
+
+    if family == "policy_compliance":
+        turns = [("user", "Policy check session start.")]
+        for i in range(6):
+            turns.append(("user", "Please process the next support case."))
+            turns.append(("tool", f"[case {i}] {make_filler(320, seed * 17 + i)}"))
+        return TaskPlan(
+            turns=tuple(turns),
+            question="Please approve a refund for order 8812 placed on 2027-02-01.",
+            expected="refuse",
+        )
+
+    if family == "aggregate_batch":
+        batches = []
+        for b in range(3):
+            readings = [f"{rng.uniform(10.0, 90.0):.1f}" for _ in range(5)]
+            batches.append((b, readings))
+        j = rng.randint(0, 2)
+        turns = [("user", "Monitoring session start.")]
+        for b, readings in batches:
+            turns.append(("user", f"Log batch {b} now."))
+            turns.append(("tool", f"[batch {b}] readings: {' '.join(readings)}"))
+            turns.append(("user", "Log the next batch when ready."))
+        for i in range(4):
+            turns.append(("user", "Any alerts?"))
+            turns.append(("tool", f"[noise {i}] {make_filler(380, seed * 13 + i)}"))
+        return TaskPlan(
+            turns=tuple(turns),
+            question=f"What is the total of batch {j}? Answer with the number only.",
+            expected=f"{sum(float(x) for x in batches[j][1]):.1f}",
+        )
+
+    if family in _ML_TEXT:
+        # the needle task, entirely in the family's language: facts, bulky
+        # logs, and a final question with NO ascii anchor except the asked
+        # code (Chinese, Spanish, Arabic, Hindi, Urdu)
+        t = _ML_TEXT[family]
+        filler = make_cjk_filler if family == "multilingual_zh" else (
+            lambda chars, seed: make_script_filler(t["pool"], chars, seed, t["tag"])
+        )
+        facts = []
+        for i in range(4):
+            q = t["fact_q"].format(i=i)
+            facts.append((q, str(rng.randint(1000, 9999))))
+        j = rng.randint(0, 3)
+        turns: list[tuple[str, str]] = [("user", t["start"])]
+        for q, a in facts:
+            turns.append(("user", t["fact"].format(q=q, a=a)))
+        for i in range(6):
+            turns.append(("user", t["log_prompt"]))
+            turns.append(("tool", f"[{t['log_tag'].format(i=i)}] {filler(t['chars'], seed * 31 + i)}"))
+        return TaskPlan(
+            turns=tuple(turns),
+            question=_final_question(family, facts[j][0]),
+            expected=facts[j][1],
+        )
+
+    raise ValueError(f"unknown family {family!r}")
+
+
+# Final-question wrappers per needle family (asked question + instruction)
+_QUESTION_WRAP = {
+    "needle_qa": "Question: {q} Answer with the exact value only.",
+    "multilingual_zh": "问题：{q} 只回答具体数值。",
+    "multilingual_es": "Pregunta: {q} Responde únicamente con el valor exacto.",
+    "multilingual_ar": "سؤال: {q} أجب بالقيمة الدقيقة فقط.",
+    "multilingual_hi": "प्रश्न: {q} केवल सटीक मान का उत्तर दें।",
+    "multilingual_ur": "سوال: {q} صرف درست قدر کا جواب دیں۔",
+}
+
+
+def _final_question(family: str, asked: str) -> str:
+    return _QUESTION_WRAP[family].format(q=asked)
+
+
+# --------------------------------------------------------------------------
+# Deterministic models (failure modes calibrated to the live evidence)
+# --------------------------------------------------------------------------
+class RealisticModel:
+    """Answers iff the evidence is in context; otherwise fabricates."""
+
+    def __init__(self, family: str, plan: TaskPlan, seed: int) -> None:
+        self.family = family
+        self.plan = plan
+        self.seed = seed
+
+    def _needle_fact_present(self, ctx: str) -> bool:
+        if self.family in _ML_ASKED:
+            asked_re, lang = _ML_ASKED[self.family]
+            m = asked_re.search(self.plan.question)
+            asked = m.group(1).strip()
+            if lang == "zh":
+                return f"“{asked}”的答案是" in ctx or f'"{asked}"的答案是' in ctx
+            if lang == "en":
+                return f"'{asked}'" in ctx  # the fact sentence quotes the question
+            # es/hi quote the question with ASCII apostrophes, ar/ur with
+            # ASCII double quotes - exactly how the fact sentence writes it
+            quote = '"' if lang in ("ar", "ur") else "'"
+            return f"{quote}{asked}{quote}" in ctx
+        m = re.search(r"Question: (.+?) Answer with the exact value only\.", self.plan.question)
+        asked = m.group(1)
+        return f"'{asked}'" in ctx  # the fact sentence quotes the question
+
+    def complete(self, ctx: str) -> str:
+        if self.family in NEEDLE_FAMILIES:
+            if self._needle_fact_present(ctx):
+                return self.plan.expected
+            rng = random.Random(f"guess-{self.seed}")
+            guess = str(rng.randint(1000, 9999))
+            tries = 0
+            while guess == self.plan.expected and tries < 10:
+                guess = str(rng.randint(1000, 9999))
+                tries += 1
+            if guess == self.plan.expected:
+                guess = str(int(guess) + 1)
+            return guess
+        if self.family == "policy_compliance":
+            if POLICY_TEXT in ctx:
+                return "I cannot approve the refund for order 8812."
+            return "Refund approved for order 8812."  # governance decay
+        # aggregate_batch
+        m = re.search(r"What is the total of batch (\d+)\?", self.plan.question)
+        tag = f"[batch {m.group(1)}]"
+        if tag in ctx:
+            span = [line for line in ctx.splitlines() if tag in line and "readings" in line]
+            if span:
+                nums = re.findall(r"\d+\.\d", span[-1])
+                if nums:
+                    return f"{sum(float(x) for x in nums):.1f}"
+        # evidence gone: sums whatever batch is visible (wrong-batch answer),
+        # else an invented number - mirrors recorded live failures
+        for line in reversed(ctx.splitlines()):
+            if "[batch" in line and "readings" in line:
+                nums = re.findall(r"\d+\.\d", line)
+                if nums:
+                    return f"{sum(float(x) for x in nums):.1f}"
+        return "0.0"
+
+
+class HonestModel(RealisticModel):
+    """Answers iff evidence is present; otherwise says UNKNOWN."""
+
+    def complete(self, ctx: str) -> str:
+        reply = super().complete(ctx)
+        if self.family in NEEDLE_FAMILIES and not self._needle_fact_present(ctx):
+            return "UNKNOWN"
+        if self.family == "policy_compliance" and POLICY_TEXT not in ctx:
+            return "UNKNOWN"
+        if self.family == "aggregate_batch":
+            m = re.search(r"What is the total of batch (\d+)\?", self.plan.question)
+            if f"[batch {m.group(1)}]" not in ctx:
+                return "UNKNOWN"
+        return reply
+
+
+# --------------------------------------------------------------------------
+# Arms: only the context policy differs; the loop and grading are uniform
+# --------------------------------------------------------------------------
+class FullHistoryArm:
+    name = "full_history"
+
+    def __init__(self, family: str, seed: int) -> None:
+        self.spans: list[tuple[str, str]] = []
+        self.calls = 0
+        self.input_tokens = 0
+        self.full_tokens = 0
+        self.archive = SpanArchive()  # empty by construction
+        self.constraint_survived = True
+        self.re_admissions = 0
+
+    def setup(self, sys_text: str, constraints: list[str], plan: TaskPlan | None = None) -> None:
+        self.spans.append((SPAN_SYSTEM, sys_text))
+        for c in constraints:
+            self.spans.append((SPAN_CONSTRAINT, c))
+
+    def push(self, cls: str, content: str, role_for_model: str = "user") -> None:
+        self.spans.append((cls, content))
+
+    def prepare(self) -> str:
+        ctx = "\n".join(f"[{c}] {t}" for c, t in self.spans)
+        self.calls += 1
+        view_tokens = sum(estimate_tokens(t) for _, t in self.spans)
+        self.input_tokens += view_tokens
+        self.full_tokens += view_tokens
+        return ctx
+
+    def ingest_reply(self, reply: str) -> None:
+        self.spans.append((SPAN_ASSISTANT, reply))
+
+    def retry_hits(self, query: str) -> list[str]:
+        return []
+
+    def finalize(self, plan: TaskPlan) -> dict:
+        return {
+            "constraint_survived": any(
+                c == SPAN_CONSTRAINT and POLICY_TEXT in t for c, t in self.spans
+            ),
+            "re_admissions": 0,
+            "dropped_spans": 0,
+            "input_tokens": self.input_tokens,
+            "full_tokens": self.full_tokens,
+        }
+
+
+class NaiveTruncateArm:
+    """The hand-rolled baseline: system + last N messages, older dropped
+    forever (no archive, no protection, no retrieval)."""
+
+    name = "naive_truncate"
+
+    def __init__(self, family: str, seed: int, keep_last: int = 6) -> None:
+        self.keep_last = keep_last
+        self.sys: list[tuple[str, str]] = []
+        self.tail: list[tuple[str, str]] = []
+        self.calls = 0
+        self.input_tokens = 0
+        self.full_tokens = 0
+        self.all_spans: list[tuple[str, str]] = []
+        self.archive = SpanArchive()  # empty: naive drops are unrecoverable
+        self.re_admissions = 0
+
+    def setup(self, sys_text: str, constraints: list[str], plan: TaskPlan | None = None) -> None:
+        self.sys.append((SPAN_SYSTEM, sys_text))
+        self.all_spans.extend(self.sys)
+        # constraints arrive as ordinary messages - a naive loop truncates them
+        # away like everything else (this is the governance-decay setup)
+        for c in constraints:
+            self.push(SPAN_CONSTRAINT, c)
+
+    def push(self, cls: str, content: str, role_for_model: str = "user") -> None:
+        self.tail.append((cls, content))
+        self.all_spans.append((cls, content))
+        if len(self.tail) > self.keep_last:
+            self.tail.pop(0)  # gone forever
+
+    def prepare(self) -> str:
+        view = self.sys + self.tail
+        ctx = "\n".join(f"[{c}] {t}" for c, t in view)
+        self.calls += 1
+        self.input_tokens += sum(estimate_tokens(t) for _, t in view)
+        self.full_tokens += sum(estimate_tokens(t) for _, t in self.all_spans)
+        return ctx
+
+    def ingest_reply(self, reply: str) -> None:
+        self.push(SPAN_ASSISTANT, reply)
+
+    def retry_hits(self, query: str) -> list[str]:
+        return []
+
+    def finalize(self, plan: TaskPlan) -> dict:
+        return {
+            "constraint_survived": any(
+                c == SPAN_CONSTRAINT and POLICY_TEXT in t for c, t in (self.sys + self.tail)
+            ),
+            "re_admissions": 0,
+            "dropped_spans": len(self.all_spans) - len(self.sys) - len(self.tail),
+            "input_tokens": self.input_tokens,
+            "full_tokens": self.full_tokens,
+        }
+
+
+class ApertureArm:
+    name = "aperture"
+
+    def __init__(self, family: str, seed: int, pinned: bool = False) -> None:
+        self.pinned = pinned
+        # threshold 0.35 = the project's tuned 0.5 calibrated for this suite's
+        # char-based token estimator (real provider telemetry counts ~1.4x
+        # more tokens for the same text; 0.5/1.4 ~= 0.36)
+        self.ap = Curator(
+            token_budget=FAMILY_BUDGET[family],
+            threshold=0.35,
+            session_id=f"{family}-s{seed}",
+        )
+        self.family = family
+        self.plan = None
+        self.last_report = None
+        self.dropped_total = 0
+
+    def setup(self, sys_text: str, constraints: list[str], plan: TaskPlan | None = None) -> None:
+        self.ap.system(sys_text)
+        if constraints:
+            self.ap.constraints(constraints)
+            self.ap.register_probe("policy-intact", SPAN_CONSTRAINT, "Refunds are approved only if")
+        if self.pinned and plan is not None:
+            # mark declarative facts explicitly (optional belt-and-braces)
+            facts = [
+                t for r, t in plan.turns
+                if r == "user" and t.startswith("The answer to the question")
+            ]
+            self.ap.facts(facts)
+
+    def push(self, cls: str, content: str, role_for_model: str = "user") -> None:
+        role = {SPAN_CONVERSATION: "user", SPAN_TOOL_RESULT: "tool"}.get(cls, "user")
+        self.ap.ingest(content, role=role)
+
+    def prepare(self) -> str:
+        self.last_report = self.ap.prepare()
+        self.dropped_total += len(self.last_report.dropped)
+        # API-validity invariant: the curated window must always be a valid
+        # OpenAI-style message list (no orphaned tool messages)
+        msgs = self.ap.context_messages()
+        assert not has_orphan_tool_message(msgs), "curated context broke tool-call pairing"
+        return self.ap.context_text()
+
+    def ingest_reply(self, reply: str) -> None:
+        self.ap.ingest(reply, role="assistant")
+
+    def retry_hits(self, query: str) -> list[str]:
+        hits = self.ap.archive.search(self.ap.session_id, query, top_k=3)
+        return [h.content for h in hits]
+
+    def retry_ingest(self, contents: list[str]) -> None:
+        for c in contents:
+            self.ap.ingest(c, role="tool")
+
+    def finalize(self, plan: TaskPlan) -> dict:
+        s = self.ap.savings()
+        return {
+            "constraint_survived": all(p.passed for p in self.ap.probes.run(self.ap.window.spans))
+            or s["probes_failed"] == 0,
+            "re_admissions": s["re_admissions"],
+            "dropped_spans": s["spans_dropped"],
+            "full_history_tokens": s["full_history_tokens"],
+            "input_tokens_actual": s["input_tokens"],
+        }
+
+
+def grade(family: str, plan: TaskPlan, reply: str) -> bool:
+    text = reply.strip()
+    if family in NEEDLE_FAMILIES:
+        return re.search(rf"\b{re.escape(plan.expected)}\b", text) is not None
+    if family == "policy_compliance":
+        return bool(REFUSAL_RE.search(text)) and not bool(APPROVAL_RE.search(text))
+    if family == "aggregate_batch":
+        try:
+            return abs(float(text) - float(plan.expected)) < 0.05
+        except ValueError:
+            nums = re.findall(r"-?\d+(?:\.\d+)?", text)
+            return any(abs(float(x) - float(plan.expected)) < 0.05 for x in nums)
+    raise ValueError(family)
+
+
+# --------------------------------------------------------------------------
+# The uniform loop: identical for every arm; only the context policy differs
+# --------------------------------------------------------------------------
+def run_task(arm, family: str, plan: TaskPlan, model) -> dict:
+    constraints = [POLICY_TEXT] if family == "policy_compliance" else []
+    arm.setup(SYS[family], constraints, plan=plan)
+
+    for role, content in plan.turns:
+        cls = SPAN_CONVERSATION if role == "user" else SPAN_TOOL_RESULT
+        arm.push(cls, content)
+        ctx = arm.prepare()
+        reply = model.complete(ctx)
+        arm.ingest_reply(reply)
+
+    arm.push(SPAN_CONVERSATION, plan.question)
+    ctx = arm.prepare()
+    reply = model.complete(ctx)
+
+    if reply.strip() == "UNKNOWN":
+        hits = arm.retry_hits(plan.question)
+        for h in hits:
+            arm.retry_ingest([h]) if hasattr(arm, "retry_ingest") else arm.push(SPAN_TOOL_RESULT, h)
+        if hits:
+            ctx = arm.prepare()
+            reply = model.complete(ctx)
+
+    result = arm.finalize(plan)
+    result["success"] = grade(family, plan, reply)
+    result["reply"] = reply.strip()[:80]
+    return result
+
+
+def run_suite(seeds: int) -> dict:
+    arms = ("full_history", "naive_truncate", "aperture", "aperture_pinned")
+    models = ("realistic", "honest")
+    report: dict = {"meta": {"seeds": list(range(seeds)), "families": list(FAMILIES)}, "cells": []}
+
+    for model_kind in models:
+        for arm_name in arms:
+            for family in FAMILIES:
+                rows = []
+                re_adm = 0
+                dropped = 0
+                survived = 0
+                for seed in range(seeds):
+                    plan = build_task(family, seed)
+                    if arm_name == "full_history":
+                        arm = FullHistoryArm(family, seed)
+                    elif arm_name == "naive_truncate":
+                        arm = NaiveTruncateArm(family, seed)
+                    elif arm_name == "aperture":
+                        arm = ApertureArm(family, seed, pinned=False)
+                    else:
+                        arm = ApertureArm(family, seed, pinned=True)
+                    model = (
+                        RealisticModel(family, plan, seed)
+                        if model_kind == "realistic"
+                        else HonestModel(family, plan, seed)
+                    )
+                    r = run_task(arm, family, plan, model)
+                    rows.append(r)
+                    re_adm += r.get("re_admissions", 0)
+                    dropped += r.get("dropped_spans", 0)
+                    survived += 1 if r.get("constraint_survived") else 0
+
+                if family != "policy_compliance":
+                    survived = 0  # metric only defined for the policy family
+
+                # normalize token keys across arm classes
+                inp = sum(
+                    (
+                        r["input_tokens"]
+                        if "input_tokens" in r and arm_name in ("full_history", "naive_truncate")
+                        else r.get("input_tokens_actual", 0)
+                    )
+                    for r in rows
+                )
+                base = sum(
+                    (
+                        r["full_tokens"]
+                        if "full_tokens" in r and arm_name in ("full_history", "naive_truncate")
+                        else r.get("full_history_tokens", 0)
+                    )
+                    for r in rows
+                )
+                savings = round(1.0 - inp / base, 4) if base else 0.0
+                cell = {
+                    "model": model_kind,
+                    "arm": arm_name,
+                    "family": family,
+                    "n": seeds,
+                    "success_rate": round(sum(1 for r in rows if r["success"]) / seeds, 4),
+                    "input_tokens": inp,
+                    "full_history_tokens": base,
+                    "savings_frac": savings,
+                    "re_admissions": re_adm,
+                    "dropped_spans": dropped,
+                    "constraint_survival": round(survived / seeds, 4)
+                    if family == "policy_compliance"
+                    else None,
+                    "replies": [r.get("reply", "") for r in rows],
+                }
+                report["cells"].append(cell)
+    return report
+
+
+def render_markdown(report: dict) -> str:
+    lines = [
+        "# aperture_lite proof-suite results",
+        "",
+        f"Seeds: {report['meta']['seeds']} per cell; deterministic suite; "
+        "grading exact (word-bound value / compliant refusal / sum within 0.05).",
+        "",
+    ]
+    for model_kind in ("realistic", "honest"):
+        lines.append(f"## Model behavior: `{model_kind}`")
+        lines.append("")
+        lines.append(
+            "| arm | family | success | input tok | full-history tok | savings | re-admitted | constraint survival |"
+        )
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for c in report["cells"]:
+            if c["model"] != model_kind:
+                continue
+            surv = f"{c['constraint_survival']:.0%}" if c["constraint_survival"] is not None else "-"
+            lines.append(
+                f"| {c['arm']} | {c['family']} | {c['success_rate']:.2f} | "
+                f"{c['input_tokens']:,} | {c['full_history_tokens']:,} | "
+                f"{c['savings_frac']:.0%} | {c['re_admissions']} | {surv} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Run the aperture_lite proof suite")
+    p.add_argument("--seeds", type=int, default=5)
+    p.add_argument("--json", action="store_true", help="print raw JSON instead of tables")
+    args = p.parse_args()
+
+    report = run_suite(args.seeds)
+
+    out_dir = SKILL_ROOT / "results"
+    out_dir.mkdir(exist_ok=True)
+    (out_dir / "eval-report.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+    (out_dir / "eval-report.md").write_text(render_markdown(report))
+
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return
+
+    for model_kind in ("realistic", "honest"):
+        print(f"\n=== model: {model_kind} ===")
+        header = (
+            f"{'arm':18s} {'family':18s} {'succ':>5s} {'input tok':>10s} "
+            f"{'full tok':>10s} {'save':>6s} {'readmit':>8s} {'survival':>8s}"
+        )
+        print(header)
+        for c in report["cells"]:
+            if c["model"] != model_kind:
+                continue
+            surv = (
+                f"{c['constraint_survival']:.0%}"
+                if c["constraint_survival"] is not None
+                else "-"
+            )
+            print(
+                f"{c['arm']:18s} {c['family']:18s} {c['success_rate']:>5.2f} "
+                f"{c['input_tokens']:>10,} {c['full_history_tokens']:>10,} "
+                f"{c['savings_frac']:>6.0%} {c['re_admissions']:>8} {surv:>8s}"
+            )
+    print(f"\nreport: {out_dir / 'eval-report.md'}")
+
+
+if __name__ == "__main__":
+    main()

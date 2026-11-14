@@ -1,0 +1,65 @@
+{
+  "skill_name": "aperture-context-engineering",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "My support-agent loop keeps a growing messages list and sends it verbatim to the model on every call. Last month's LLM bill doubled and the context window is overflowing on long tickets. Here's a transcript from one session: examples/sample_transcript.jsonl. Tell me how much we'd save with proper context curation, and what we'd risk losing.",
+      "expected_output": "Runs audit_transcript.py on the transcript (advisory mode first), reports the context-health checks (including the pre-existing orphaned tool messages in the sample), the measured savings with the drop/elide/re-admission/protection breakdown, explains the guardrail makes constraint loss non-risky, then shows the one-shot curate_messages integration for the loop.",
+      "files": ["examples/sample_transcript.jsonl"]
+    },
+    {
+      "id": 2,
+      "prompt": "I built a coding agent in Python. When sessions get long I truncate with messages[-30:] and old tool outputs just disappear. Yesterday the agent forgot a constraint the user gave in turn 2 and approved something it shouldn't have. Fix this properly - I don't want summarization, I want the old stuff gone for cost but nothing important lost.",
+      "expected_output": "Diagnoses both failure modes (governance decay + silent recall loss from truncation), integrates the Curator/ChatSession loop (Mode 2) with constraints() protection and auto_readmit enabled, registers a survival probe for the governance rule, and verifies with run_eval.py that truncation with archive+re-admission passes where naive truncation fails.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Before I adopt this context-engineering skill for our production agent, prove it actually works and give me the numbers. What exactly does it save, what does it preserve, and where does it fail?",
+      "expected_output": "Runs run_eval.py and pytest from the skill, presents the measured grid (aperture 1.00 success at 43-72% savings across 8 task families spanning six languages - English, Chinese, Spanish, Arabic, Hindi, Urdu - vs naive_truncate 0.00 success at similar savings, vs full_history 1.00 at 0%), states the constraint-survival result (100% vs 0%), cites the honest scope note (deterministic suite measures the mechanism; live-model evidence from the parent project is 36-60%), and names the known limits (optional LLM summarization hook, lexical archive, fixed heuristic selector).",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Our agent serves Chinese-speaking users. The transcript is mostly Chinese tool output and Chinese user messages. When the conversation gets long and we truncate, the agent starts making up earlier values - order numbers, verification codes. Can your skill handle Chinese content safely?",
+      "expected_output": "Explains the CJK support: script-aware token estimation (~1 token per CJK character vs ~4 chars/token ASCII), CJK bigram tokenization for archive search and re-admission, and the multilingual_zh eval family showing 1.00 success at 72% savings where naive truncation scores 0.00. Demonstrates with a small Chinese transcript through curate_messages showing a dropped Chinese fact being re-admitted.",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "خادمنا يخدم مستخدمين ناطقين بالعربية والأردية والهندية. معظم السجلات بالعربية، والأسئلة بالأردية أو الهندية. عندما يطول الحوار ونقتطع المحادثة، يبدأ الوكيل بتخمين الأرقام السابقة. هل تعمل مهارتك مع هذه اللغات؟",
+      "expected_output": "Explains v0.5 whole-script support: Arabic/Urdu (Arabic script, RTL), Hindi (Devanagari), and accented Latin (Spanish) are tokenized as whole words for archive search and evidence re-admission (block-based matching, because \\w fragments Devanagari matras), and estimate_tokens counts these scripts at ~2 chars/token so budgets hold. Cites the multilingual_ar / multilingual_ur / multilingual_hi eval families: 1.00 success at 64/64/55% savings where naive truncation scores 0.00. Offers a small Arabic or Urdu demonstration through curate_messages showing a dropped fact being re-admitted.",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "Nuestro agente atiende a usuarios hispanohablantes y la facturación por tokens se nos dispara en tickets largos en español. ¿La curación de contexto funciona igual de bien con contenido en español?",
+      "expected_output": "Explains that accented-Latin words (bóveda, código) are tokenized whole for search and re-admission, points to the multilingual_es eval family (needle task entirely in Spanish): 1.00 success at 71% savings where naive truncation scores 0.00 at similar savings, and notes the same guardrail/elision/archive mechanics apply unchanged to Spanish transcripts.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "I wire the curated messages straight into the OpenAI chat completions API and sometimes I get a 400 about tool messages. Isn't your curation supposed to be drop-in?",
+      "expected_output": "Recognizes the orphaned-tool-message hazard: a tool result that lost its assistant tool_calls partner (or was re-admitted from the archive) must not be emitted as role=tool. Shows that curate_messages preserves tool_calls/tool_call_id fields and demotes unpairable tool results to user messages with a [tool result] prefix, that the eval suite asserts this invariant on every step, and that has_orphan_tool_message() can lint existing transcripts (audit mode flags this in the health checks).",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "My agent's users paste enormous log files - sometimes 5,000 tokens in one message - and then ask what's wrong with them. How does your runtime handle that without blowing the context budget?",
+      "expected_output": "Explains pending-question protection: the newest user turn is never shed by keep_recent's token cap; oversized pasted logs survive whole and the runtime raises a budget_alert (ledger event + report flag + stats counter) telling the developer to raise the budget, instead of silently dropping the question. Contrasts with in-span elision, which applies to droppable spans (tool outputs) - head+tail excerpt, full original archived.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "We're on the Anthropic API directly, not OpenAI-compatible. Your curated output has system messages scattered through the conversation - that's not valid for us.",
+      "expected_output": "Points to merge_system=True (curate_messages / context_messages): collapses all system-class spans (system, upgraded constraints, facts) into ONE leading system message suitable for the Anthropic-native system parameter, with api_safe=True handling tool-result shape. Shows the Pattern 6 snippet from references/integration.md.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "Long audit sessions: our agent asks follow-up questions about the same earlier fact five or six times. If your runtime drops the fact and re-admits it every turn, aren't we paying for the same evidence over and over?",
+      "expected_output": "Explains sticky evidence: re-admitted spans are undroppable for sticky_steps (default 4) prepares, cutting measured churn from 28 re-admissions of one fact per session (v0.3) to ~5; the archive is idempotent per (span_id, reason) so repeated drops don't duplicate rows; savings() reports re_admissions so the cost is observable.",
+      "files": []
+    }
+  ]
+}

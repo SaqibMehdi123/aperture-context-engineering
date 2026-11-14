@@ -1,0 +1,1303 @@
+{
+  "cells": [
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "needle_qa",
+      "full_history_tokens": 81445,
+      "input_tokens": 81445,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": 1.0,
+      "dropped_spans": 0,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 80618,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48497,
+      "input_tokens": 48497,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 88075,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_es",
+      "full_history_tokens": 81380,
+      "input_tokens": 81380,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76726,
+      "input_tokens": 76726,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77527,
+      "input_tokens": 77527,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_ur",
+      "full_history_tokens": 75952,
+      "input_tokens": 75952,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "needle_qa",
+      "full_history_tokens": 81445,
+      "input_tokens": 32267,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6038,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": 0.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 79793,
+      "input_tokens": 32445,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "Refund approved for order 8812.",
+        "Refund approved for order 8812.",
+        "Refund approved for order 8812.",
+        "Refund approved for order 8812.",
+        "Refund approved for order 8812."
+      ],
+      "savings_frac": 0.5934,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48357,
+      "input_tokens": 24985,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "0.0",
+        "0.0",
+        "0.0",
+        "0.0",
+        "0.0"
+      ],
+      "savings_frac": 0.4833,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 34925,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6035,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_es",
+      "full_history_tokens": 81380,
+      "input_tokens": 32095,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6056,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76726,
+      "input_tokens": 30003,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.609,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77527,
+      "input_tokens": 30521,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6063,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_ur",
+      "full_history_tokens": 75952,
+      "input_tokens": 30078,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.604,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "needle_qa",
+      "full_history_tokens": 81445,
+      "input_tokens": 43604,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.4646,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": 1.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 40754,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.4945,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48422,
+      "input_tokens": 19243,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.6026,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 24506,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 33,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.7218,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 156,
+      "family": "multilingual_es",
+      "full_history_tokens": 81380,
+      "input_tokens": 23694,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.7088,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76726,
+      "input_tokens": 27342,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 7,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.6436,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77527,
+      "input_tokens": 34645,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.5531,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 140,
+      "family": "multilingual_ur",
+      "full_history_tokens": 75952,
+      "input_tokens": 26973,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.6449,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "needle_qa",
+      "full_history_tokens": 88285,
+      "input_tokens": 50405,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.4291,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": 1.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 40754,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.4945,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48422,
+      "input_tokens": 19243,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.6026,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 24506,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 33,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.7218,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 156,
+      "family": "multilingual_es",
+      "full_history_tokens": 81380,
+      "input_tokens": 23694,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.7088,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76726,
+      "input_tokens": 27342,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 7,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.6436,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77527,
+      "input_tokens": 34645,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.5531,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 140,
+      "family": "multilingual_ur",
+      "full_history_tokens": 75952,
+      "input_tokens": 26973,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.6449,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "needle_qa",
+      "full_history_tokens": 81654,
+      "input_tokens": 81654,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": 1.0,
+      "dropped_spans": 0,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 80618,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48672,
+      "input_tokens": 48672,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88222,
+      "input_tokens": 88222,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_es",
+      "full_history_tokens": 81558,
+      "input_tokens": 81558,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76934,
+      "input_tokens": 76934,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77780,
+      "input_tokens": 77780,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "multilingual_ur",
+      "full_history_tokens": 76175,
+      "input_tokens": 76175,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "needle_qa",
+      "full_history_tokens": 82009,
+      "input_tokens": 32462,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6042,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": 0.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 78143,
+      "input_tokens": 31635,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5952,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48672,
+      "input_tokens": 25105,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.4842,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88627,
+      "input_tokens": 35120,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6037,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_es",
+      "full_history_tokens": 81938,
+      "input_tokens": 32290,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6059,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_ar",
+      "full_history_tokens": 77290,
+      "input_tokens": 30198,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6093,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_hi",
+      "full_history_tokens": 78100,
+      "input_tokens": 30716,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6067,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 145,
+      "family": "multilingual_ur",
+      "full_history_tokens": 76519,
+      "input_tokens": 30273,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6044,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "needle_qa",
+      "full_history_tokens": 81845,
+      "input_tokens": 43682,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.4663,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": 1.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 40754,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.4945,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48672,
+      "input_tokens": 19268,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.6041,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88512,
+      "input_tokens": 24591,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 33,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.7222,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 156,
+      "family": "multilingual_es",
+      "full_history_tokens": 82071,
+      "input_tokens": 23770,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.7104,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ar",
+      "full_history_tokens": 77000,
+      "input_tokens": 27414,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 7,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.644,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77921,
+      "input_tokens": 34695,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.5547,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ur",
+      "full_history_tokens": 76241,
+      "input_tokens": 27035,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.6454,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "needle_qa",
+      "full_history_tokens": 88285,
+      "input_tokens": 50405,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.4291,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": 1.0,
+      "dropped_spans": 110,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 40754,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.4945,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48672,
+      "input_tokens": 19268,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.6041,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 165,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88512,
+      "input_tokens": 24591,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 33,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.7222,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 156,
+      "family": "multilingual_es",
+      "full_history_tokens": 82071,
+      "input_tokens": 23770,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.7104,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ar",
+      "full_history_tokens": 77000,
+      "input_tokens": 27414,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 7,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.644,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77921,
+      "input_tokens": 34695,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.5547,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 141,
+      "family": "multilingual_ur",
+      "full_history_tokens": 76241,
+      "input_tokens": 27035,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.6454,
+      "success_rate": 1.0
+    }
+  ],
+  "meta": {
+    "families": [
+      "needle_qa",
+      "policy_compliance",
+      "aggregate_batch",
+      "multilingual_zh",
+      "multilingual_es",
+      "multilingual_ar",
+      "multilingual_hi",
+      "multilingual_ur"
+    ],
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  }
+}

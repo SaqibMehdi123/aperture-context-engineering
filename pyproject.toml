@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aperture-lite"
+version = "0.5.0"
+description = "Context engineering for AI agents: guardrailed truncation, a searchable archive, in-span elision, and evidence re-admission. Multilingual (CJK, Arabic/Urdu, Devanagari, Cyrillic, accented Latin) and endpoint-safe. Aperture distillation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary (source-available for evaluation; see LICENSE and LICENSE-EULA.md)" }
+authors = [{ name = "Saqib Mehdi" }]
+keywords = ["llm", "agents", "context-window", "token-savings", "context-engineering", "multilingual", "arabic", "urdu", "hindi", "spanish", "cjk"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: Other/Proprietary License",
+    "Topic :: Software Development :: Libraries",
+    "Natural Language :: Chinese (Simplified)",
+    "Natural Language :: Arabic",
+    "Natural Language :: Hindi",
+    "Natural Language :: Urdu",
+    "Natural Language :: Spanish",
+    "Natural Language :: English",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["aperture_lite"]
