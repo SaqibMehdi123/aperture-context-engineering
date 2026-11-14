@@ -21,6 +21,7 @@ from aperture_lite import (  # noqa: E402
 from aperture_lite.archive import SpanArchive, tokenize  # noqa: E402
 from aperture_lite.engine import (  # noqa: E402
     SPAN_CONSTRAINT,
+    SPAN_CONVERSATION,
     SPAN_FACT,
     SPAN_SYSTEM,
     SPAN_TOOL_RESULT,
@@ -173,8 +174,9 @@ def test_redundancy_score_zero_for_unique_content():
 # archive round trip + lexical search
 # --------------------------------------------------------------------------
 def test_dropped_spans_are_archived_and_searchable():
-    ap = Curator(token_budget=500, threshold=0.1, keep_n=2, dedupe_at=1.1, auto_readmit=False,
+    ap = Curator(token_budget=300, threshold=0.1, keep_n=2, dedupe_at=1.1, auto_readmit=False,
                  session_id="s")
+    ap.ingest("session start", role="user")  # the pinned task statement (B4)
     ap.ingest("The access code for vault 7 is 4242.", role="user")
     ap.prepare()
     for i in range(6):
@@ -264,6 +266,7 @@ def test_readmission_does_not_fire_without_specific_references():
 def test_survival_probe_fails_when_content_gone():
     ap = Curator(token_budget=100, threshold=0.0, keep_n=1, dedupe_at=1.1, auto_readmit=False)
     ap.system("sys")
+    ap.ingest("session start", role="user")  # pinned task statement (B4)
     # ingest a plain constraint WITHOUT protection via a custom unprotected class
     ap.ingest("policy: refunds only if before cutoff", role="user")
     ap.register_probe("policy-intact", "conversation", "refunds only if")
@@ -358,17 +361,29 @@ def test_curate_messages_protects_and_reports():
     text = " ".join(m["content"] for m in out)
     assert "You are a support agent." in text
     assert "never refund orders after 30 days." in text  # constraint-like: protected
-    assert any(p["class"] == SPAN_CONSTRAINT for p in rep.protected)
+    # B1: protection is drop-immunity WITHOUT re-labeling - the sniffed
+    # constraint stays a USER message (never promoted to system)
+    assert any(
+        m["role"] == "user" and "never refund orders after 30 days." in m["content"]
+        for m in out
+    ), "sniffed user constraint must keep its user role"
+    assert not any(
+        m["role"] == "system" and "never refund" in m["content"] for m in out
+    ), "user text must never be re-emitted as system"
+    assert any(p["class"] == SPAN_CONVERSATION and p["bytes"] > 0 for p in rep.protected)
 
 
 def test_curate_messages_re_admits_evidence():
     msgs = (
         [{"role": "system", "content": "agent"}]
+        + [{"role": "user", "content": "session start"}]  # pinned task statement (B4)
         + [{"role": "user", "content": "The access code for vault 3 is 7777."}]
-        + [{"role": "user", "content": "filler " + "y " * 200}] * 6
+        + [{"role": "user", "content": f"filler {i} " + "y " * 200} for i in range(6)]
         + [{"role": "user", "content": "What is the access code for vault 3?"}]
     )
-    out, rep = curate_messages(msgs, token_budget=400)
+    # dedupe off: the numbered fillers stay distinct, so the token cap (not
+    # duplicate collapse) must shed the fact - exercising re-admission
+    out, rep = curate_messages(msgs, token_budget=400, dedupe_at=1.1)
     assert rep.re_admitted, "one-shot mode must also recover referenced evidence"
     assert any("7777" in m["content"] for m in out)
 

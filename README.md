@@ -1,11 +1,14 @@
 # Aperture Context Engineering
 
-**Cut your AI agent's token bill 40-70% without losing the task.**
+**Cut your AI agent's context tokens 20-70% (measured) without losing the
+ task - and know exactly what it costs under prompt caching.**
 
 A guardrailed context-curation runtime for any LLM agent loop that accumulates
-conversation or tool-output history: protected constraints, a searchable
-drop-archive, token-aware in-span elision, and automatic evidence re-admission -
-in six languages and four writing systems.
+conversation or tool-output history: a pinned task statement, protected
+constraints, a searchable drop-archive, error-line-aware elision, automatic
+evidence re-admission, a model-facing recall tool, and cache-stable hysteresis
+compaction with a built-in cost model - in six languages and four writing
+systems.
 
 > [!IMPORTANT]
 > This repository is the home, proof, and issue tracker for the **Aperture skill**.
@@ -31,7 +34,7 @@ Aperture was built to save the tokens *and* survive the failure modes.
 
 ## The proof (reproducible, not quoted)
 
-The skill ships a deterministic proof suite - 4 arms x 8 task families x 2 model
+The skill ships a deterministic proof suite - 5 arms x 8 task families x 2 model
 behaviors, spanning **six languages**: English, Chinese, Spanish, Arabic, Hindi,
 and Urdu (four writing systems: Latin, Han, Arabic, Devanagari). You can
 regenerate every number below with one command (`python scripts/run_eval.py`):
@@ -40,7 +43,14 @@ regenerate every number below with one command (`python scripts/run_eval.py`):
 |---|---|---|---|
 | Full history (baseline) | 1.00 | 0% | 100% |
 | Naive truncation | **0.00** | 48-61% | 0% |
-| **Aperture** | **1.00** | **43-72%** | **100%** |
+| Plain masking baseline (keep turns, stub old tool output) | 1.00 on 7 of 8 families, **0.00 on aggregate_batch** | 27-42% | 100% |
+| **Aperture** | **1.00 on all 8** | **20-41%** | **100%** |
+
+The plain masking baseline is the honest bar: if your facts arrive as user
+turns, masking old tool output already works. Aperture's archive + evidence
+re-admission is what handles the family whose evidence lives only in tool
+output (aggregate_batch: masking 0.00, Aperture 1.00) - and re-admission pulls
+archived evidence back automatically whenever a question references it.
 
 Multilingual needle tasks (facts, bulky logs, and the final question entirely in
 each language) - naive truncation fails all five, Aperture passes all five:
@@ -48,11 +58,20 @@ each language) - naive truncation fails all five, Aperture passes all five:
 | Arm | Chinese | Spanish | Arabic | Hindi | Urdu |
 |---|---|---|---|---|---|
 | Naive truncation | **0.00**, 60% saved | **0.00**, 61% | **0.00**, 61% | **0.00**, 61% | **0.00**, 60% |
-| **Aperture** | **1.00, 72% saved** | **1.00, 71%** | **1.00, 64%** | **1.00, 55%** | **1.00, 64%** |
+| **Aperture** | **1.00, 31% saved** | **1.00, 31%** | **1.00, 21%** | **1.00, 21%** | **1.00, 20%** |
 
-The suite also asserts the curated message list is always API-valid: no orphaned
-tool messages, `tool_calls` / `tool_call_id` round-trip intact. 58 unit tests
-back the runtime (`python -m pytest tests/ -q`).
+**Token savings are not the whole story - the suite also reports cost under
+provider prompt caching.** On short sessions with strong caching (Anthropic
+5-min: reads 0.1x, writes 1.25x), full history is genuinely cheapest - the
+report says so instead of hiding it. On the bundled 60-step long-session
+check, the bounded Aperture window cuts cache-aware cost by ~67% vs full
+history. Run `Curator.cost_estimate()` on your own workload before choosing.
+
+The suite also asserts the curated message list is always API-valid in BOTH
+directions: no orphaned tool results, no unanswered tool calls, and
+Anthropic-native / Responses-API message shapes round-trip verbatim. 82 unit
+tests back the runtime (`python -m pytest tests/ -q`), including 24 regression
+tests from an adversarial security evaluation.
 
 Full report: [`results/eval-report.md`](results/eval-report.md)
 
@@ -63,7 +82,7 @@ git clone https://github.com/SaqibMehdi123/Aperture-Skill.git
 cd Aperture-Skill
 python scripts/run_demo.py        # narrative demo: naive fails, aperture passes
 python scripts/run_eval.py        # full proof suite (deterministic, seconds)
-python -m pytest tests/ -q        # 58 unit tests
+python -m pytest tests/ -q        # 82 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
@@ -87,14 +106,19 @@ troubleshooting): [SKILL.md](SKILL.md). Design mapping:
 - `aperture_lite/` - the runtime: stdlib-only Python, zero dependencies, no
   network, no telemetry
 - **Mode 1 - one-shot curation:** drop `curate_messages()` in front of any
-  OpenAI-style model call; `merge_system=True` for Anthropic-native layouts
+  OpenAI-style model call; Anthropic-native blocks and Responses-API items
+  round-trip verbatim; `merge_system=True` for single-system layouts
 - **Mode 2 - loop integration:** the `Curator` with survival probes, sticky
-  evidence, and a JSONL trace ledger - every drop/elide/re-admit decision is
-  observable
-- **Mode 3 - advisory audit:** lint an existing transcript and see what the
-  policy would save before you change a line of code
-- 58 unit tests, the deterministic eval suite (8 task families, 6 languages), a
-  realistic sample transcript, and integration patterns for agent frameworks
+  evidence, a JSONL trace ledger, session save/restore, and a cache-aware
+  cost model - every drop/elide/re-admit decision is observable
+- **Mode 3 - the recall tool:** `bind_tools()` hands the model an
+  `archive_search` tool so just-in-time retrieval is model-driven
+- **Mode 4 - advisory audit:** lint an existing transcript and see what the
+  policy would save (at-budget AND under a binding budget) before you change
+  a line of code
+- 82 unit tests, the deterministic eval suite (8 task families, 6 languages,
+  honest baselines and cost check), a realistic sample transcript, and
+  integration patterns for agent frameworks
 
 ## Multilingual coverage
 
@@ -119,18 +143,25 @@ Each of these has a dedicated eval family and regression tests
 Snyk's ToxicSkills research found 36% of agent skills contain security flaws.
 Aperture was built to be the boring kind of safe: **stdlib-only (no pip
 installs), no network calls, no environment harvesting, no secrets, no
-obfuscation.** Every marketplace scan point maps to a clean result. See
-[SECURITY.md](SECURITY.md).
+obfuscation.** v0.6 additionally guarantees that untrusted tool output is
+never promoted to protected instructions (constraint sniffing is
+user-turns-only, role-preserving, and size-capped) and that tool-call
+pairing survives every curation decision. See [SECURITY.md](SECURITY.md).
 
 ## Honest scope
 
 - The bundled eval suite is deterministic and uses simulated model behaviors -
   it proves the curation policy, not live-model benchmarks. Run it on your own
   transcripts with the audit mode before you trust it in production.
+- Token savings and cache-aware cost trade off with session length: short
+  sessions under strong provider caching are cheapest with full history; long
+  sessions favor the bounded window. The suite reports both regimes and
+  `cost_estimate()` measures yours.
 - It curation-guards context. It does not rewrite your prompts, pick your model,
   or call any API by itself.
 - Live-model evidence from the parent Aperture project (Groq qwen3-27b, Gemini
-  flash free tiers): 36-60% input-token savings on the same arm design.
+  flash free tiers): 36-60% input-token savings on the same arm design
+  ([references/live-findings.md](references/live-findings.md)).
 
 ## Get it
 

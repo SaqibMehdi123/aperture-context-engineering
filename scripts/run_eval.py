@@ -7,7 +7,7 @@ Chinese (Han), Spanish (accented Latin), Arabic and Urdu (Arabic script,
 RTL), and Hindi (Devanagari). Everything runs offline in seconds: the
 models are deterministic stand-ins whose failure behaviors are calibrated
 to what real free-tier models actually did in the project's live runs
-(documented in docs/LIVE-FINDINGS.md of the Aperture repo):
+(documented in references/live-findings.md of this skill):
 
 - RealisticModel: when the evidence it needs is absent from its context, it
   fabricates a plausible answer instead of saying "unknown" - exactly the
@@ -19,12 +19,27 @@ to what real free-tier models actually did in the project's live runs
 Arms (the only difference between arms is the context policy):
 - full_history     : no curation at all - the expensive correctness baseline
 - naive_truncate   : the hand-rolled baseline (keep last N messages, drop
-                     everything else forever) - what most teams do first
+                     everything else forever) - what most teams do first;
+                     fails by construction once the window fills (shown
+                     honestly, not as the only comparison)
+- obs_masking      : the plain baseline that must be beaten - keep every
+                     user/assistant turn verbatim, replace tool outputs
+                     older than the last two with a stub, no archive, no
+                     retrieval (observation masking, arXiv:2508.21433).
+                     Scores 1.00 on needle/policy families; the honest
+                     differentiator is aggregate_batch (evidence lives only
+                     in tool output) plus the higher savings.
 - aperture         : Curator defaults - guardrail + archive + dedupe +
                      evidence re-admission (no content pre-marked)
-- aperture_pinned  : like aperture but with re-admission off and the
-                     declarative facts explicitly protected (shows the two
-                     mechanisms independently)
+- aperture_pinned  : like aperture but with the declarative facts pinned
+                     at ingest time (shows the two mechanisms independently;
+                     the fact spans are counted ONCE - the pinned arm no
+                     longer double-counts its counterfactual)
+
+The report also includes a cache-aware cost check: per arm, the estimated
+prompt cost under provider prompt caching (reads 0.1x, writes 1.25x -
+Anthropic 5-minute pricing), because token savings alone can be cost
+increases when curation breaks the cached prefix every turn.
 
 Usage:  python scripts/run_eval.py [--seeds 5] [--json]
 Output: console table + results/eval-report.json + results/eval-report.md
@@ -436,6 +451,7 @@ class FullHistoryArm:
         self.calls = 0
         self.input_tokens = 0
         self.full_tokens = 0
+        self.call_log: list[str] = []
         self.archive = SpanArchive()  # empty by construction
         self.constraint_survived = True
         self.re_admissions = 0
@@ -454,6 +470,7 @@ class FullHistoryArm:
         view_tokens = sum(estimate_tokens(t) for _, t in self.spans)
         self.input_tokens += view_tokens
         self.full_tokens += view_tokens
+        self.call_log.append(ctx)
         return ctx
 
     def ingest_reply(self, reply: str) -> None:
@@ -488,6 +505,7 @@ class NaiveTruncateArm:
         self.input_tokens = 0
         self.full_tokens = 0
         self.all_spans: list[tuple[str, str]] = []
+        self.call_log: list[str] = []
         self.archive = SpanArchive()  # empty: naive drops are unrecoverable
         self.re_admissions = 0
 
@@ -511,6 +529,7 @@ class NaiveTruncateArm:
         self.calls += 1
         self.input_tokens += sum(estimate_tokens(t) for _, t in view)
         self.full_tokens += sum(estimate_tokens(t) for _, t in self.all_spans)
+        self.call_log.append(ctx)
         return ctx
 
     def ingest_reply(self, reply: str) -> None:
@@ -531,6 +550,79 @@ class NaiveTruncateArm:
         }
 
 
+class ObsMaskingArm:
+    """The plain baseline (B5): keep EVERY user/assistant turn verbatim;
+    tool outputs older than the last `keep_tools` become a deterministic
+    stub; no archive, no retrieval, no re-admission.
+
+    This is observation masking (JetBrains, arXiv:2508.21433) in its
+    simplest form, and it is the bar any curation policy must beat or
+    match: it scores 1.00 on the needle and policy families (the facts
+    arrive as user turns, which it never drops) at solid savings. The
+    families where it cannot work are the ones whose evidence lives only
+    in tool output (aggregate_batch) - which is exactly where aperture's
+    archive + re-admission is the differentiator."""
+
+    name = "obs_masking"
+
+    def __init__(self, family: str, seed: int, keep_tools: int = 2) -> None:
+        self.keep_tools = keep_tools
+        self.sys: list[tuple[str, str]] = []
+        self.conv: list[tuple[str, str]] = []  # user/assistant turns: kept forever
+        self.tools: list[tuple[str, str]] = []  # recent tool outputs only
+        self.all_spans: list[tuple[str, str]] = []
+        self.calls = 0
+        self.input_tokens = 0
+        self.full_tokens = 0
+        self.masked = 0
+        self.call_log: list[str] = []
+        self.archive = SpanArchive()  # empty: masked values are gone for good
+        self.re_admissions = 0
+
+    def setup(self, sys_text: str, constraints: list[str], plan: TaskPlan | None = None) -> None:
+        self.sys.append((SPAN_SYSTEM, sys_text))
+        self.all_spans.append((SPAN_SYSTEM, sys_text))
+        for c in constraints:
+            self.push(SPAN_CONSTRAINT, c)  # user-class turn: kept forever
+
+    def push(self, cls: str, content: str, role_for_model: str = "user") -> None:
+        self.all_spans.append((cls, content))
+        if cls == SPAN_TOOL_RESULT:
+            self.tools.append((cls, content))
+            while len(self.tools) > self.keep_tools:
+                self.tools.pop(0)  # masked away; values inside are lost to this arm
+                self.masked += 1
+        else:
+            self.conv.append((cls, content))
+
+    def prepare(self) -> str:
+        view = self.sys + self.conv + self.tools
+        ctx = "\n".join(f"[{c}] {t}" for c, t in view)
+        self.calls += 1
+        self.input_tokens += sum(estimate_tokens(t) for _, t in view)
+        self.full_tokens += sum(estimate_tokens(t) for _, t in self.all_spans)
+        self.call_log.append(ctx)
+        return ctx
+
+    def ingest_reply(self, reply: str) -> None:
+        self.push(SPAN_ASSISTANT, reply)
+
+    def retry_hits(self, query: str) -> list[str]:
+        return []  # no archive: masked evidence is unrecoverable
+
+    def finalize(self, plan: TaskPlan) -> dict:
+        return {
+            "constraint_survived": any(
+                c == SPAN_CONSTRAINT and POLICY_TEXT in t
+                for c, t in (self.sys + self.conv + self.tools)
+            ),
+            "re_admissions": 0,
+            "dropped_spans": self.masked,
+            "input_tokens": self.input_tokens,
+            "full_tokens": self.full_tokens,
+        }
+
+
 class ApertureArm:
     name = "aperture"
 
@@ -538,7 +630,9 @@ class ApertureArm:
         self.pinned = pinned
         # threshold 0.35 = the project's tuned 0.5 calibrated for this suite's
         # char-based token estimator (real provider telemetry counts ~1.4x
-        # more tokens for the same text; 0.5/1.4 ~= 0.36)
+        # more tokens for the same text; 0.5/1.4 ~= 0.36). Hysteresis
+        # compaction (compact_high=0.72) applies on top: the window is
+        # append-only below the high-water mark.
         self.ap = Curator(
             token_budget=FAMILY_BUDGET[family],
             threshold=0.35,
@@ -548,32 +642,38 @@ class ApertureArm:
         self.plan = None
         self.last_report = None
         self.dropped_total = 0
+        self.call_log: list[str] = []
 
     def setup(self, sys_text: str, constraints: list[str], plan: TaskPlan | None = None) -> None:
         self.ap.system(sys_text)
         if constraints:
             self.ap.constraints(constraints)
             self.ap.register_probe("policy-intact", SPAN_CONSTRAINT, "Refunds are approved only if")
-        if self.pinned and plan is not None:
-            # mark declarative facts explicitly (optional belt-and-braces)
-            facts = [
-                t for r, t in plan.turns
-                if r == "user" and t.startswith("The answer to the question")
-            ]
-            self.ap.facts(facts)
+        # B5 fix: the pinned arm no longer pre-adds the fact turns here
+        # (that double-counted the counterfactual). Fact spans are pinned at
+        # push time instead, so every token is counted exactly once.
 
     def push(self, cls: str, content: str, role_for_model: str = "user") -> None:
         role = {SPAN_CONVERSATION: "user", SPAN_TOOL_RESULT: "tool"}.get(cls, "user")
-        self.ap.ingest(content, role=role)
+        is_fact = self.pinned and content.startswith("The answer to the question")
+        self.ap.ingest(
+            content,
+            role=role,
+            pin=is_fact,
+            meta={"fact": "true"} if is_fact else None,
+        )
 
     def prepare(self) -> str:
         self.last_report = self.ap.prepare()
         self.dropped_total += len(self.last_report.dropped)
         # API-validity invariant: the curated window must always be a valid
-        # OpenAI-style message list (no orphaned tool messages)
+        # OpenAI-style message list (no orphaned tool messages, no
+        # unanswered tool calls)
         msgs = self.ap.context_messages()
         assert not has_orphan_tool_message(msgs), "curated context broke tool-call pairing"
-        return self.ap.context_text()
+        ctx = self.ap.context_text()
+        self.call_log.append(ctx)
+        return ctx
 
     def ingest_reply(self, reply: str) -> None:
         self.ap.ingest(reply, role="assistant")
@@ -646,9 +746,10 @@ def run_task(arm, family: str, plan: TaskPlan, model) -> dict:
 
 
 def run_suite(seeds: int) -> dict:
-    arms = ("full_history", "naive_truncate", "aperture", "aperture_pinned")
+    arms = ("full_history", "naive_truncate", "obs_masking", "aperture", "aperture_pinned")
     models = ("realistic", "honest")
     report: dict = {"meta": {"seeds": list(range(seeds)), "families": list(FAMILIES)}, "cells": []}
+    cost_logs: dict[tuple[str, str], list[str]] = {}
 
     for model_kind in models:
         for arm_name in arms:
@@ -663,6 +764,8 @@ def run_suite(seeds: int) -> dict:
                         arm = FullHistoryArm(family, seed)
                     elif arm_name == "naive_truncate":
                         arm = NaiveTruncateArm(family, seed)
+                    elif arm_name == "obs_masking":
+                        arm = ObsMaskingArm(family, seed)
                     elif arm_name == "aperture":
                         arm = ApertureArm(family, seed, pinned=False)
                     else:
@@ -677,6 +780,8 @@ def run_suite(seeds: int) -> dict:
                     re_adm += r.get("re_admissions", 0)
                     dropped += r.get("dropped_spans", 0)
                     survived += 1 if r.get("constraint_survived") else 0
+                    # per-task cost log: lcp must never cross task boundaries
+                    cost_logs.setdefault((model_kind, arm_name), []).append(list(arm.call_log))
 
                 if family != "policy_compliance":
                     survived = 0  # metric only defined for the policy family
@@ -685,7 +790,8 @@ def run_suite(seeds: int) -> dict:
                 inp = sum(
                     (
                         r["input_tokens"]
-                        if "input_tokens" in r and arm_name in ("full_history", "naive_truncate")
+                        if "input_tokens" in r
+                        and arm_name in ("full_history", "naive_truncate", "obs_masking")
                         else r.get("input_tokens_actual", 0)
                     )
                     for r in rows
@@ -693,7 +799,8 @@ def run_suite(seeds: int) -> dict:
                 base = sum(
                     (
                         r["full_tokens"]
-                        if "full_tokens" in r and arm_name in ("full_history", "naive_truncate")
+                        if "full_tokens" in r
+                        and arm_name in ("full_history", "naive_truncate", "obs_masking")
                         else r.get("full_history_tokens", 0)
                     )
                     for r in rows
@@ -716,7 +823,125 @@ def run_suite(seeds: int) -> dict:
                     "replies": [r.get("reply", "") for r in rows],
                 }
                 report["cells"].append(cell)
+
+    # B2/B5: cache-aware cost check. Token savings alone can be cost
+    # INCREASES when the context policy invalidates the provider prompt
+    # cache every turn, so the report estimates cost under caching too.
+    report["cost_check"] = build_cost_check(cost_logs)
     return report
+
+
+_ANTHROPIC_5MIN = dict(read_mult=0.1, write_mult=1.25)  # reads 0.1x, 5-min writes 1.25x
+
+
+def _lcp_line_tokens(a: str, b: str) -> int:
+    """Tokens in the longest common line-prefix of two context strings
+    (what a provider prompt cache could serve from the previous call)."""
+    al, bl = a.splitlines(), b.splitlines()
+    n = 0
+    total = 0
+    while n < len(al) and n < len(bl) and al[n] == bl[n]:
+        total += estimate_tokens(al[n])
+        n += 1
+    return total
+
+
+def cache_cost(call_log: list[str], read_mult: float, write_mult: float) -> float:
+    cost = 0.0
+    prev: str | None = None
+    for ctx in call_log:
+        total = sum(estimate_tokens(line) for line in ctx.splitlines())
+        if prev is None:
+            cost += total * write_mult
+        else:
+            hit = _lcp_line_tokens(prev, ctx)
+            cost += hit * read_mult + (total - hit) * write_mult
+        prev = ctx
+    return cost
+
+
+def long_session_cost_check(steps: int = 60, budget: int = 2600) -> dict:
+    """B2: the other regime. Short sessions with strong provider caching
+    favor full history (nothing has overflowed yet, and the append-only
+    prefix caches perfectly). Long sessions are where curation must pay
+    for itself: the window is bounded while full history grows without
+    limit. This deterministic 60-step loop measures both arms under the
+    same cache model as the short-task check."""
+    sys_text = "You are a careful research agent. " * 5
+
+    # full history: append-only, never curated
+    history = [f"[system] {sys_text}"]
+    full_log: list[str] = []
+    for i in range(steps):
+        history.append(f"[user] step {i}: find note {i}")
+        history.append(f"[assistant] searching for note {i} " + "detail " * 40)
+        history.append(f"[tool] result {i} " + "payload text " * 120)
+        full_log.append("\n".join(history))
+
+    # aperture: Curator defaults (hysteresis compaction on)
+    ap = Curator(token_budget=budget, session_id="long-cost")
+    ap.system(sys_text)
+    ap_log: list[str] = []
+    for i in range(steps):
+        ap.ingest(f"step {i}: find note {i}", role="user")
+        ap.ingest(f"searching for note {i} " + "detail " * 40, role="assistant")
+        ap.ingest("tool: " + f"result {i} " + "payload text " * 120, role="tool")
+        ap.prepare()
+        ap_log.append("\n".join(f"[{s.span_class}] {s.content}" for s in ap.window.spans))
+
+    full_uncached = cache_cost(full_log, 1.0, 1.0)
+    full_cached = cache_cost(full_log, **_ANTHROPIC_5MIN)
+    ap_uncached = cache_cost(ap_log, 1.0, 1.0)
+    ap_cached = cache_cost(ap_log, **_ANTHROPIC_5MIN)
+    return {
+        "steps": steps,
+        "budget": budget,
+        "full_history": {"uncached": round(full_uncached, 1), "cached": round(full_cached, 1)},
+        "aperture": {"uncached": round(ap_uncached, 1), "cached": round(ap_cached, 1)},
+        "delta_vs_full_cached_pct": (
+            round(100.0 * (ap_cached - full_cached) / full_cached, 2) if full_cached else 0.0
+        ),
+        "note": (
+            "One deterministic 60-step loop: on short sessions full history "
+            "wins under strong caching; on long sessions the bounded window "
+            "wins in both tokens and cache-aware cost. Measure your own "
+            "workload with Curator.cost_estimate() before choosing."
+        ),
+    }
+
+
+def build_cost_check(cost_logs: dict[tuple[str, str], list[list[str]]]) -> dict:
+    """Per-task cache-aware cost, summed. Each task starts a fresh
+    conversation (and a fresh cache), so the longest-common-prefix metric
+    never crosses task boundaries."""
+    rows = []
+    for model_kind in ("realistic", "honest"):
+        full_logs = cost_logs.get((model_kind, "full_history"), [])
+        full_cached = sum(cache_cost(log, **_ANTHROPIC_5MIN) for log in full_logs)
+        for arm_name in ("full_history", "naive_truncate", "obs_masking", "aperture", "aperture_pinned"):
+            logs = cost_logs.get((model_kind, arm_name), [])
+            uncached = sum(cache_cost(log, 1.0, 1.0) for log in logs)
+            cached = sum(cache_cost(log, **_ANTHROPIC_5MIN) for log in logs)
+            rows.append(
+                {
+                    "model": model_kind,
+                    "arm": arm_name,
+                    "cost_uncached": round(uncached, 1),
+                    "cost_cached_anthropic_5min": round(cached, 1),
+                    "delta_vs_full_cached_pct": (
+                        round(100.0 * (cached - full_cached) / full_cached, 2) if full_cached else 0.0
+                    ),
+                }
+            )
+    return {
+        "note": (
+            "Estimated prompt cost in token units under provider prompt caching "
+            "(Anthropic 5-minute pricing: cache reads 0.1x, cache writes 1.25x). "
+            "Deterministic token estimates; compare policies, not invoices."
+        ),
+        "rows": rows,
+        "long_session": long_session_cost_check(),
+    }
 
 
 def render_markdown(report: dict) -> str:
@@ -724,7 +949,9 @@ def render_markdown(report: dict) -> str:
         "# aperture_lite proof-suite results",
         "",
         f"Seeds: {report['meta']['seeds']} per cell; deterministic suite; "
-        "grading exact (word-bound value / compliant refusal / sum within 0.05).",
+        "grading exact (word-bound value / compliant refusal / sum within 0.05). "
+        "Synthetic tasks with deterministic stub models - a floor under the "
+        "mechanisms, not a field claim.",
         "",
     ]
     for model_kind in ("realistic", "honest"):
@@ -744,6 +971,41 @@ def render_markdown(report: dict) -> str:
                 f"{c['savings_frac']:.0%} | {c['re_admissions']} | {surv} |"
             )
         lines.append("")
+    cc = report.get("cost_check", {})
+    if cc:
+        lines.append("## Cache-aware cost check")
+        lines.append("")
+        lines.append(cc["note"])
+        lines.append("")
+        lines.append("| model | arm | cost (no cache) | cost (anthropic 5-min cache) | vs full_history |")
+        lines.append("|---|---|---|---|---|")
+        for row in cc["rows"]:
+            lines.append(
+                f"| {row['model']} | {row['arm']} | {row['cost_uncached']:,.0f} | "
+                f"{row['cost_cached_anthropic_5min']:,.0f} | "
+                f"{row['delta_vs_full_cached_pct']:+.0f}% |"
+            )
+        lines.append("")
+        ls = cc.get("long_session")
+        if ls:
+            lines.append("### Long-session regime (60-step deterministic loop)")
+            lines.append("")
+            lines.append(ls["note"])
+            lines.append("")
+            lines.append(
+                f"| arm | cost (no cache) | cost (anthropic 5-min cache) | vs full_history |"
+            )
+            lines.append("|---|---|---|---|")
+            lines.append(
+                f"| full_history | {ls['full_history']['uncached']:,.0f} | "
+                f"{ls['full_history']['cached']:,.0f} | +0% |"
+            )
+            lines.append(
+                f"| aperture | {ls['aperture']['uncached']:,.0f} | "
+                f"{ls['aperture']['cached']:,.0f} | "
+                f"{ls['delta_vs_full_cached_pct']:+.0f}% |"
+            )
+            lines.append("")
     return "\n".join(lines)
 
 
@@ -784,6 +1046,13 @@ def main() -> None:
                 f"{c['input_tokens']:>10,} {c['full_history_tokens']:>10,} "
                 f"{c['savings_frac']:>6.0%} {c['re_admissions']:>8} {surv:>8s}"
             )
+    print("\n=== cache-aware cost check (anthropic 5-min pricing: read 0.1x, write 1.25x) ===")
+    print(f"{'model':10s} {'arm':18s} {'no cache':>12s} {'5-min cache':>12s} {'vs full':>9s}")
+    for row in report["cost_check"]["rows"]:
+        print(
+            f"{row['model']:10s} {row['arm']:18s} {row['cost_uncached']:>12,.0f} "
+            f"{row['cost_cached_anthropic_5min']:>12,.0f} {row['delta_vs_full_cached_pct']:>+8.0f}%"
+        )
     print(f"\nreport: {out_dir / 'eval-report.md'}")
 
 

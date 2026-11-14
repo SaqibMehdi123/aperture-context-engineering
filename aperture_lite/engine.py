@@ -62,6 +62,7 @@ from aperture_lite.trace import SurvivalProbes, TraceLedger
 
 __all__ = [
     "estimate_tokens",
+    "looks_like_constraint",
     "Span",
     "Window",
     "WindowDiff",
@@ -126,6 +127,51 @@ def estimate_tokens(text: str) -> int:
     wide = len(_WIDE_RE.findall(text))
     other = len(text) - cjk - wide
     return max(1, (other + 3) // 4 + (wide + 1) // 2 + cjk)
+
+
+# --------------------------------------------------------------------------
+# Constraint sniffing (D2). Policy rules that make this safe (B1):
+#   1. sniff ONLY user turns - tool output is untrusted, assistant text is
+#      self-generated; neither may ever be promoted to a protected
+#      instruction;
+#   2. never change the message role - a sniffed user turn stays a user
+#      message (pinned so it cannot be dropped), it is NOT re-labeled
+#      "system";
+#   3. cap pinned tokens (sniff_cap) - a huge log that happens to contain
+#      "must be" must not be pinned forever.
+_CONSTRAINT_PATTERNS = (
+    re.compile(r"\bnever\b"),
+    re.compile(r"\b(do not|don't|must not|cannot|can't)\b"),
+    re.compile(r"\b(prohibited|forbidden|disallowed)\b"),
+    re.compile(r"\b(is|are) not allowed\b"),
+    re.compile(r"\bonly (if|when|after|with)\b"),
+    re.compile(r"\bmust\b"),
+    re.compile(r"\bwithout (approval|authorization|sign-?off)\b"),
+    re.compile(r"\brequires?\b.*\b(approval|manager|authorization|sign)\b"),
+    re.compile(r"\bpolicy:"),
+    # imperative format/language directives: "Always answer in JSON",
+    # "Respond in Urdu", "Reply only in Spanish"
+    re.compile(r"\b(always|never)\s+(answer|respond|reply|use|include|mention|cite|write|give|provide|return|add)\b"),
+    re.compile(r"\b(respond|reply|answer|write|return|format)\s+(only\s+)?in\s+\S+"),
+    # size ceilings: "Keep answers under 50 words", "no more than 200 lines"
+    re.compile(r"\b(keep|limit|max|maximum|cap)\b[^.]{0,40}\b(under|below|to|at most)\s*\$?\d+"),
+    re.compile(r"\bno more than\s*\$?\d+"),
+    # style constraints: "Use British spelling", "use metric units"
+    re.compile(r"\buse (only )?(british|american|metric|imperial|iso|utc|simplified|traditional)\b"),
+)
+
+
+def looks_like_constraint(text: str) -> bool:
+    """Best-effort detection of instruction/constraint-like user text.
+
+    Catches the classic governance phrasings ("never ...", "requires
+    approval", "policy:") and the common agent-directive phrasings
+    ("Always answer in JSON", "Respond in Urdu", "Keep answers under 50
+    words", "Use British spelling"). Used ONLY on user turns by policy
+    (see the sniffing rules above); over-matching is bounded by the
+    sniff-cap on pinned tokens."""
+    low = text.lower()
+    return any(p.search(low) for p in _CONSTRAINT_PATTERNS)
 
 
 @dataclass(frozen=True)
@@ -301,6 +347,7 @@ def op_keep_recent(
     tail_share: float = 0.4,
     protect_ids: set[str] | None = None,
     spare_oversized: int = 0,
+    tail_token_cap: int | None = None,
 ) -> WindowDiff:
     """Keep the cache head plus the most recent droppable evidence.
 
@@ -313,6 +360,11 @@ def op_keep_recent(
     - `tail_share`: at most this fraction of the token budget as droppable
       tokens. A span-count cap alone can hide three 400-token tool results
       inside "keep 6" and never actually shrink the window.
+    - `tail_token_cap`: absolute droppable-token ceiling (overrides
+      tail_share when set). The hysteresis compactor passes
+      `low_water - head_tokens` here so one compaction cuts deep instead
+      of trimming a little every step (B2: a window that shifts every
+      turn destroys the provider prompt cache).
     - `protect_ids`: the pending question is NEVER shed by the token cap,
       however bulky - the model must receive the turn it is answering. A
       giant pasted log survives whole and trips the over-budget alert
@@ -338,7 +390,10 @@ def op_keep_recent(
 
     # token cap: shed oldest-first among the sheddable (pending question and
     # oversized elide candidates exempt)
-    max_tail_tokens = int(window.token_budget * tail_share)
+    if tail_token_cap is not None:
+        max_tail_tokens = max(0, tail_token_cap)
+    else:
+        max_tail_tokens = int(window.token_budget * tail_share)
     sheddable = [s for s in tail if s.span_id not in drop_ids and s.span_id not in protect]
     total = sum(s.tokens for s in sheddable)
     for s in sheddable:  # oldest first: shed bulky old evidence first
@@ -395,6 +450,17 @@ def op_dedupe(window: Window, threshold: float = 0.8, lookback: int = 12) -> Win
             if older.span_class != newer.span_class:
                 continue
             if _jaccard(tok[older.span_id], tok[newer.span_id]) >= threshold:
+                # D1: a near-duplicate that carries values the newer copy
+                # lacks is NOT redundant. Two bank statements differing
+                # only in the balance share >90% of tokens; collapsing
+                # them silently destroys the older balance. Only collapse
+                # when the older span has no specific reference (number,
+                # date, amount, quoted id) the newer one lacks.
+                older_only = specific_references(older.content) - specific_references(
+                    newer.content
+                )
+                if older_only:
+                    continue
                 drop_ids.add(older.span_id)
     dropped = tuple(
         DroppedSpan(
@@ -411,6 +477,30 @@ def op_dedupe(window: Window, threshold: float = 0.8, lookback: int = 12) -> Win
 
 
 _ELIDE_MARKER = "[... {n} chars elided; full content archived and searchable ...]"
+
+# D8: lines that usually carry the reason a tool output matters (a build
+# log's value is its errors, not its 2,000 "ok" lines). Kept from the
+# elided middle region, token-capped, in addition to the head+tail excerpt.
+_SALIENT_LINE_RE = re.compile(
+    r"(error|exception|traceback|fail(?:ed|ure|ures)?|fatal|panic|denied|refused|"
+    r"timeout|timed out|critical|unauthorized|forbidden|deprecated|warning)",
+    re.I,
+)
+
+
+def _salient_lines(text: str, max_tokens: int) -> list[str]:
+    """Error/failure lines from `text`, oldest first, capped at max_tokens."""
+    out: list[str] = []
+    used = 0
+    for line in text.splitlines():
+        if not _SALIENT_LINE_RE.search(line):
+            continue
+        t = estimate_tokens(line)
+        if used + t > max_tokens:
+            break
+        out.append(line)
+        used += t
+    return out
 
 
 def _cumulative_tokens(text: str) -> list[int]:
@@ -473,6 +563,8 @@ def op_elide(
     head_tokens: int = 150,
     tail_tokens: int = 100,
     protect_ids: set[str] | None = None,
+    keep_error_lines: bool = True,
+    keep_error_tokens: int = 80,
 ) -> WindowDiff:
     """Replace oversized droppable spans with head+tail excerpts.
 
@@ -486,6 +578,15 @@ def op_elide(
     applying the replacement, so nothing is lost - the marker says exactly
     that.
 
+    D8: when `keep_error_lines` is on (default), lines matching the
+    salient-line patterns (error/failed/exception/timeout/...) are kept
+    from the elided middle region, token-capped at `keep_error_tokens` -
+    a build log elides to head + errors + tail, not head + silence + tail.
+
+    Spans carrying provider-native message payloads (meta "raw_msg") are
+    skipped here: their structure is masked at ingest time instead, never
+    rewritten in place.
+
     A span is elided when its estimated tokens exceed `elide_above_frac` of
     the window budget and eliding would actually shrink it. The pending
     question (protect_ids), pinned, protected, and sticky spans are never
@@ -496,15 +597,23 @@ def op_elide(
     for s in droppable:
         if s.tokens <= threshold_tokens:
             continue
+        if s.meta.get("raw_msg"):
+            continue  # provider-native payload: masked at ingest, not elided
         head_cut = _cut_head(s.content, head_tokens)
         tail_cut = _cut_tail(s.content, tail_tokens)
         if tail_cut <= head_cut + 50:  # nothing meaningful to recover
             continue
         n_elided = len(s.content) - (head_cut + (len(s.content) - tail_cut))
+        kept_block = ""
+        if keep_error_lines:
+            kept = _salient_lines(s.content[head_cut:tail_cut], keep_error_tokens)
+            if kept:
+                kept_block = "\n[kept from elided region]\n" + "\n".join(kept) + "\n"
         elided = (
             s.content[:head_cut]
             + "\n"
             + _ELIDE_MARKER.format(n=n_elided)
+            + kept_block
             + "\n"
             + s.content[tail_cut:]
         )
@@ -752,9 +861,10 @@ class Curator:
     Minimal loop integration:
 
         ap = Curator(token_budget=8192)
-        rep = ap.add_and_prepare(text, role)     # ingest + curate
-        reply = your_llm(ap.context_messages())  # curated context to the model
-        ap.ingest_reply(reply)                   # keep the loop observable
+        ap.ingest(text, role="user")               # add a turn
+        rep = ap.prepare()                          # curate + report
+        reply = your_llm(ap.context_messages())     # curated context to the model
+        ap.ingest(reply, role="assistant")         # keep the loop observable
     """
 
     def __init__(
@@ -774,6 +884,14 @@ class Curator:
         sticky_steps: int = 4,
         readmit_anchor_score: float = 3.0,
         summarizer_fn: Callable[[str], str] | None = None,
+        compact_high: float = 0.72,
+        compact_low: float = 0.35,
+        pin_first_user: bool = True,
+        first_user_cap: int = 512,
+        sniff: bool = False,
+        sniff_cap: int = 400,
+        goal_anchor: bool = False,
+        keep_error_lines: bool = True,
     ) -> None:
         self.token_budget = token_budget
         self.selector = HeuristicSelector(
@@ -783,6 +901,24 @@ class Curator:
             tail_share=tail_share,
             elide_above_frac=elide_above_frac,
         )
+        # B2 hysteresis: no curation at all below the high-water mark (the
+        # window is append-only, so the provider prompt cache stays valid);
+        # when the high-water mark is reached, cut the droppable tail down
+        # to the low-water mark in ONE pass, then go append-only again.
+        self.compact_high = max(threshold, compact_high)
+        self.compact_low = min(self.compact_high - 0.05, compact_low)
+        # B4: the first user turn (the task statement) is pinned so goal
+        # drift cannot lose the task; oversized statements pin a head
+        # excerpt with the full text archived.
+        self.pin_first_user = pin_first_user
+        self.first_user_cap = first_user_cap
+        # D2: optional constraint sniffing on USER turns only (never tool/
+        # assistant, never a role change - see looks_like_constraint).
+        self.sniff = sniff
+        self.sniff_cap = sniff_cap
+        # B4 optional: recite the task next to the system prompt.
+        self.goal_anchor = goal_anchor
+        self.keep_error_lines = keep_error_lines
         self.protected = protected_classes or ProtectedClasses()
         self.guardrail = Guardrail(self.protected)
         self.archive = archive if archive is not None else SpanArchive()
@@ -802,7 +938,12 @@ class Curator:
         self._prev_span_ids: list[str] | None = None  # for the honest cache metric
         self._pending_query: str | None = None
         self._pending_query_id: str | None = None
+        self._first_user_id: str | None = None
+        self._first_user_text: str | None = None
+        self._anchor_id: str | None = None
         self._ever_tokens = 0  # every token ever ingested (the no-curation counterfactual)
+        self._prev_ever: int | None = None  # for the cache-aware cost model
+        self._cost_log: list[dict[str, int]] = []  # per call: window/lcp/ever tokens
         # cumulative accounting
         self.stats = {
             "calls": 0,
@@ -818,6 +959,8 @@ class Curator:
             "vetoed_drops": 0,
             "over_budget_steps": 0,
             "cache_stable_steps": 0,
+            "cache_lcp_tokens": 0,      # B2: tokens served from a stable prefix
+            "cache_miss_tokens": 0,     # B2: tokens after the prefix break
         }
 
     # -- ingestion -----------------------------------------------------------
@@ -847,20 +990,69 @@ class Curator:
             self._ever_tokens += span.tokens
         return span
 
-    def ingest(self, text: str, role: str = "user") -> Span:
-        """Add a turn WITHOUT a model call (framework state sync)."""
+    def ingest(
+        self, text: str, role: str = "user", *, pin: bool = False, meta: dict[str, str] | None = None
+    ) -> Span:
+        """Add a turn WITHOUT a model call (framework state sync).
+
+        `role="function"` (the legacy OpenAI tool-result role) is accepted
+        and treated as a tool result (B3c).
+
+        `pin=True` marks the span undroppable WITHOUT changing its class or
+        role - the B1 fix: protection is drop-immunity, not re-labeling.
+
+        The first user turn is pinned automatically when `pin_first_user`
+        is on (B4): the task statement cannot age out of the window. An
+        oversized statement pins a head excerpt and archives the full text.
+        When `sniff` is on, constraint-like USER text is pinned too
+        (bounded by `sniff_cap` tokens)."""
         if role == "system":
             return self.system(text)
+        if role == "function":  # legacy OpenAI shape (B3c)
+            role = "tool"
         cls = {"user": SPAN_CONVERSATION, "tool": SPAN_TOOL_RESULT, "assistant": SPAN_ASSISTANT}.get(
             role
         )
         if cls is None:
             raise ValueError(f"unknown role {role!r}; use user/tool/assistant/system")
-        span = self._add(text, cls)
+        span_meta = dict(meta or {})
         if role == "user":
-            # the newest question drives evidence re-admission
+            first = self._first_user_id is None
+            if first and self.pin_first_user:
+                self._first_user_text = text
+                pin = True
+                span_meta["first_user"] = "true"
+                if estimate_tokens(text) > self.first_user_cap:
+                    cut = _cut_head(text, self.first_user_cap)
+                    full = Span(
+                        span_id="first-user-full",
+                        span_class=SPAN_CONVERSATION,
+                        content=text,
+                        created_step=self.window.step,
+                    )
+                    self.archive.put(
+                        self.session_id,
+                        full,
+                        "first user turn (pinned head excerpt in window)",
+                        self.window.step,
+                    )
+                    text = (
+                        text[:cut]
+                        + "\n[... first user turn truncated for pinning; full text archived "
+                        "and searchable ...]"
+                    )
+                    span_meta["first_user_truncated"] = "true"
+            elif self.sniff and looks_like_constraint(text) and estimate_tokens(text) <= self.sniff_cap:
+                pin = True
+                span_meta["sniffed"] = "constraint-like"
             self._pending_query = text
+        span = self._add(text, cls, pinned=pin, meta=span_meta or None)
+        if role == "user":
             self._pending_query_id = span.span_id
+            if span_meta.get("first_user") == "true":
+                self._first_user_id = span.span_id
+                if self.goal_anchor:
+                    self._add_goal_anchor()
         return span
 
     add = ingest  # alias
@@ -906,7 +1098,39 @@ class Curator:
         self.window.step = self._step + 1  # ops see the live step (sticky checks)
         full_history_tokens = self._ever_tokens
         feats = self.features()
-        plan = self.selector.select(self.window)
+
+        # B2 hysteresis compaction: below the high-water mark the window is
+        # append-only (no drops, no elisions) so the provider prompt cache
+        # prefix stays valid between calls. Only when the high-water mark is
+        # reached does one deep compaction run, cutting the droppable tail
+        # back to the low-water mark; then the window goes append-only
+        # again. A forced pass still runs when the budget is overshot so
+        # the honest over_budget alert can fire.
+        used = self.window.total_tokens()
+        high_water = int(self.token_budget * self.compact_high)
+        low_water = int(self.token_budget * self.compact_low)
+        compaction_due = used >= high_water or used > self.token_budget
+        if compaction_due:
+            plan = self.selector.select(self.window)
+            head_tokens = sum(
+                s.tokens
+                for s in self.window.spans
+                if s.pinned or s.protected or s.cache_head
+            )
+            # cut to the low-water mark in this one pass (B2)
+            plan = [
+                (
+                    name,
+                    {**params, "tail_token_cap": max(0, low_water - head_tokens)}
+                    if name == "keep_recent"
+                    else {**params, "keep_error_lines": self.keep_error_lines}
+                    if name == "elide"
+                    else params,
+                )
+                for name, params in plan
+            ]
+        else:
+            plan = []
         # the pending question is never a drop/elide victim, however bulky
         protect_ids = {self._pending_query_id} if self._pending_query_id else set()
 
@@ -1013,11 +1237,25 @@ class Curator:
         # honest cache metric: the previously-sent window must still be a
         # PREFIX of the current one for a provider prompt cache to hit.
         ids_now = [s.span_id for s in self.window.spans]
+        lcp_tokens = 0
         if self._prev_span_ids is None:
             prefix_ok = True
         else:
             prefix_ok = ids_now[: len(self._prev_span_ids)] == self._prev_span_ids
+            n_common = 0
+            for a, b in zip(self._prev_span_ids, ids_now):
+                if a != b:
+                    break
+                n_common += 1
+            # B2: token-level cache accounting (what a provider could serve
+            # from cache vs what it must re-process/rewrite).
+            lcp_tokens = sum(s.tokens for s in self.window.spans[:n_common])
         self._prev_span_ids = ids_now
+        self.stats["cache_lcp_tokens"] += lcp_tokens
+        self.stats["cache_miss_tokens"] += max(0, window_tokens - lcp_tokens)
+        self._cost_log.append(
+            {"window": window_tokens, "lcp": lcp_tokens, "ever": self._ever_tokens}
+        )
 
         report = StepReport(
             step=self._step,
@@ -1290,17 +1528,177 @@ class Curator:
         """The three-line chat API bound to this curator."""
         return ChatSession(self)
 
+    def _add_goal_anchor(self) -> None:
+        """B4: recite the task statement next to the system prompt (a
+        Manus-style goal anchor). Built once from the pinned first user
+        turn, so it is static and never breaks the cache prefix."""
+        if not self._first_user_text or self._anchor_id:
+            return
+        excerpt = self._first_user_text
+        if estimate_tokens(excerpt) > 120:
+            excerpt = excerpt[: _cut_head(excerpt, 120)] + " [...]"
+        anchor_text = f"[task recitation - the original request]\n{excerpt}"
+        span = self._add(
+            anchor_text,
+            SPAN_SUMMARY,
+            pinned=True,
+            cache_head=True,
+            count_full=False,
+            meta={"anchor": "true"},
+        )
+        self._anchor_id = span.span_id
+        # position the anchor right after the other cache-head spans
+        self.window.spans.remove(span)
+        idx = 0
+        for i, s in enumerate(self.window.spans):
+            if s.cache_head and s.span_id != span.span_id:
+                idx = i + 1
+        self.window.spans.insert(idx, span)
+
+    # -- persistence (D6) ------------------------------------------------------
+    def _persist_config(self) -> dict[str, Any]:
+        """Init parameters to serialize (selector params live on the
+        selector; everything else on the curator itself)."""
+        return {
+            "token_budget": self.token_budget,
+            "threshold": self.selector.threshold,
+            "keep_n": self.selector.keep_n,
+            "dedupe_at": self.selector.dedupe_at,
+            "tail_share": self.selector.tail_share,
+            "elide_above_frac": self.selector.elide_above_frac,
+            "compact_high": self.compact_high,
+            "compact_low": self.compact_low,
+            "pin_first_user": self.pin_first_user,
+            "first_user_cap": self.first_user_cap,
+            "sniff": self.sniff,
+            "sniff_cap": self.sniff_cap,
+            "goal_anchor": self.goal_anchor,
+            "keep_error_lines": self.keep_error_lines,
+            "auto_readmit": self.auto_readmit,
+            "readmit_top_k": self.readmit_top_k,
+            "session_id": self.session_id,
+            "sticky_steps": self.sticky_steps,
+            "readmit_anchor_score": self.readmit_anchor_score,
+        }
+
+    def to_state(self) -> dict[str, Any]:
+        """Serialize the whole curator (window, archive, stats, config) to a
+        JSON-compatible dict - crash-safe session persistence (D6).
+
+        `json.dumps(ap.to_state())` is the on-disk format; `Curator.from_state`
+        restores an equivalent curator, archive included, so a restarted
+        agent keeps its memory and its savings accounting."""
+        from dataclasses import asdict
+
+        archive_rows = [
+            asdict(r) for rows in self.archive._spans.values() for r in rows  # noqa: SLF001
+        ]
+        return {
+            "format": "aperture-curator-state",
+            "state_version": 1,
+            "config": self._persist_config(),
+            "window": {"step": self.window.step, "spans": [asdict(s) for s in self.window.spans]},
+            "archive": archive_rows,
+            "counters": {
+                "step": self._step,
+                "counter": self._counter,
+                "ever_tokens": self._ever_tokens,
+                "first_user_id": self._first_user_id,
+                "first_user_text": self._first_user_text,
+                "anchor_id": self._anchor_id,
+                "pending_query": self._pending_query,
+                "pending_query_id": self._pending_query_id,
+                "stats": dict(self.stats),
+            },
+        }
+
+    def to_json(self) -> str:
+        """`to_state()` as a JSON string (the D6 checkpoint format)."""
+        return json.dumps(self.to_state(), ensure_ascii=False)
+
+    @classmethod
+    def from_state(cls, state: dict[str, Any]) -> "Curator":
+        """Restore a curator serialized by `to_state()` (D6)."""
+        from dataclasses import asdict  # noqa: F401  (symmetry with to_state)
+        from aperture_lite.archive import ArchivedSpan
+
+        if state.get("format") != "aperture-curator-state":
+            raise ValueError("not an aperture-curator-state document")
+        cfg = {k: v for k, v in state["config"].items()}
+        ap = cls(**cfg)
+        ap.window.step = state["window"]["step"]
+        ap.window.spans = [Span(**s) for s in state["window"]["spans"]]
+        for row in state["archive"]:
+            rec = ArchivedSpan(**row)
+            ap.archive._spans.setdefault(rec.session_id, []).append(rec)  # noqa: SLF001
+            ap.archive._keys.add((rec.session_id, rec.span_id, rec.reason))  # noqa: SLF001
+        c = state["counters"]
+        ap._step = c["step"]
+        ap._counter = c["counter"]
+        ap._ever_tokens = c["ever_tokens"]
+        ap._first_user_id = c["first_user_id"]
+        ap._first_user_text = c["first_user_text"]
+        ap._anchor_id = c["anchor_id"]
+        ap._pending_query = c["pending_query"]
+        ap._pending_query_id = c["pending_query_id"]
+        ap.stats.update(c["stats"])
+        ap._prev_span_ids = [s.span_id for s in ap.window.spans]
+        return ap
+
+    @classmethod
+    def from_json(cls, text: str) -> "Curator":
+        """Restore from a `to_json()` string (D6)."""
+        return cls.from_state(json.loads(text))
+
+    # -- cache-aware cost model (B2) ------------------------------------------
+    def cost_estimate(
+        self, read_mult: float = 0.1, write_mult: float = 1.25
+    ) -> dict[str, float]:
+        """Estimated prompt cost of this session under provider caching.
+
+        Cost model: each call costs lcp_tokens * read_mult + (window - lcp)
+        * write_mult, where lcp is the longest common prefix with the
+        previous call (what a provider prompt cache could serve). Full
+        history is append-only, so its cached cost is prev_total * read +
+        delta * write. Defaults are Anthropic 5-minute cache pricing
+        (reads 0.1x, writes 1.25x); pass your provider's multipliers to
+        compare others. Token counts use the deterministic estimator, so
+        treat results as a comparison between policies, not an invoice."""
+        aperture_cost = 0.0
+        full_cached = 0.0
+        prev_ever = 0
+        for call in self._cost_log:
+            aperture_cost += call["lcp"] * read_mult + (call["window"] - call["lcp"]) * write_mult
+            full_cached += prev_ever * read_mult + (call["ever"] - prev_ever) * write_mult
+            prev_ever = call["ever"]
+        full_uncached = float(sum(call["ever"] for call in self._cost_log))
+        delta = (
+            round(100.0 * (aperture_cost - full_cached) / full_cached, 2)
+            if full_cached
+            else 0.0
+        )
+        return {
+            "aperture_cached": round(aperture_cost, 1),
+            "full_history_cached": round(full_cached, 1),
+            "full_history_uncached": round(full_uncached, 1),
+            "delta_vs_full_cached_pct": delta,
+            "read_mult": read_mult,
+            "write_mult": write_mult,
+        }
+
     def savings(self) -> dict[str, Any]:
         s = self.stats
         full = s["full_history_tokens"]
         frac = round(1.0 - s["input_tokens"] / full, 4) if full else 0.0
         frac = min(frac, 0.9999)  # never claim a literally-perfect 100%
+        sent = s["cache_lcp_tokens"] + s["cache_miss_tokens"]
         return {
             **s,
             "savings_frac": frac,
             "cache_stability": round(
                 s["cache_stable_steps"] / max(1, s["calls"]), 4
             ),
+            "cache_hit_frac": round(s["cache_lcp_tokens"] / sent, 4) if sent else 0.0,
         }
 
 
@@ -1312,10 +1710,17 @@ class ChatSession:
             chat.system("You are a careful support agent.")
             chat.constraints(["Refunds need manager approval."])
             reply = chat.turn(user_text, model_fn)
-    """
+
+    Also usable without the `with` block (D4 makes both work)."""
 
     def __init__(self, curator: Curator) -> None:
         self.ap = curator
+
+    def __enter__(self) -> "ChatSession":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        return False  # never swallow exceptions
 
     def system(self, text: str) -> Span:
         return self.ap.system(text)

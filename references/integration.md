@@ -43,14 +43,23 @@ Notes:
 - Role mapping: `system`/`developer` -> protected head; `user` ->
   conversation; `assistant` -> assistant; `tool`/`function` -> tool_result.
 - `tool_calls`, `tool_call_id`, and `name` fields are preserved; the
-  returned list never contains an orphaned `tool` message (unpairable tool
-  results are demoted to `user` with a `[tool result]` prefix), so strict
-  OpenAI-compatible endpoints accept it as-is.
-- Constraint-like sentences ("never ...", "only if ...", "requires
-  approval", "policy: ...") are auto-upgraded to protected constraint
-  class. Pass `protect_substrings` for anything domain-specific the
-  sniffing might miss.
-- Structured (non-string) content is serialized, never skipped.
+  returned list is valid for strict endpoints in BOTH directions
+  (unpairable tool results are demoted to `user` with a `[tool result]`
+  prefix; unanswered assistant tool calls get a placeholder answer), so
+  strict OpenAI-compatible endpoints accept it as-is.
+- Constraint-like USER sentences ("never ...", "only if ...", "requires
+  approval", "policy: ...", "Always answer in JSON", "Keep answers under
+  50 words") are pinned so they cannot be dropped - and they KEEP their
+  `user` role: protection never re-labels content, and tool/assistant
+  text is never sniffed or promoted (v0.6 security rule). Pinned sniffed
+  text is capped at 400 tokens. Pass `protect_substrings` for anything
+  domain-specific the sniffing might miss.
+- Structured (non-string) content - Anthropic `tool_use`/`tool_result`
+  blocks, Responses-API items - round-trips VERBATIM (ids, roles, order);
+  oversized native tool results are masked in place with the full
+  original archived, never flattened or skipped.
+- The first user turn (the task statement) is pinned automatically, so
+  the goal cannot age out of a long session.
 
 ## Pattern 2: stateful loop with the Curator (full observability)
 

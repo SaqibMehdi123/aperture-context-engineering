@@ -321,15 +321,15 @@
       "success_rate": 0.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 20,
       "family": "needle_qa",
       "full_history_tokens": 81445,
-      "input_tokens": 43604,
+      "input_tokens": 47941,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 0,
       "replies": [
         "1051",
         "5793",
@@ -337,16 +337,16 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.4646,
+      "savings_frac": 0.4114,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": 1.0,
-      "dropped_spans": 110,
+      "dropped_spans": 20,
       "family": "policy_compliance",
       "full_history_tokens": 80618,
-      "input_tokens": 40754,
+      "input_tokens": 47074,
       "model": "realistic",
       "n": 5,
       "re_admissions": 0,
@@ -357,16 +357,176 @@
         "I cannot approve the refund for order 8812.",
         "I cannot approve the refund for order 8812."
       ],
-      "savings_frac": 0.4945,
+      "savings_frac": 0.4161,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 25,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48422,
+      "input_tokens": 35127,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "0.0",
+        "0.0",
+        "0.0",
+        "0.0",
+        "0.0"
+      ],
+      "savings_frac": 0.2746,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 20,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 51775,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.4121,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 20,
+      "family": "multilingual_es",
+      "full_history_tokens": 81380,
+      "input_tokens": 48914,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.3989,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 20,
+      "family": "multilingual_ar",
+      "full_history_tokens": 76726,
+      "input_tokens": 47572,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.38,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 20,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77527,
+      "input_tokens": 47917,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.3819,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 20,
+      "family": "multilingual_ur",
+      "full_history_tokens": 75952,
+      "input_tokens": 46910,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.3824,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 102,
+      "family": "needle_qa",
+      "full_history_tokens": 81445,
+      "input_tokens": 55420,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.3195,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": 1.0,
+      "dropped_spans": 65,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 47240,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.414,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 155,
       "family": "aggregate_batch",
-      "full_history_tokens": 48422,
-      "input_tokens": 19243,
+      "full_history_tokens": 48467,
+      "input_tokens": 29320,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -377,19 +537,19 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.6026,
+      "savings_frac": 0.3951,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 150,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 24506,
+      "input_tokens": 61620,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 33,
+      "re_admissions": 10,
       "replies": [
         "5365",
         "4789",
@@ -397,16 +557,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.7218,
+      "savings_frac": 0.3004,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 156,
+      "dropped_spans": 150,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 23694,
+      "input_tokens": 56266,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -417,19 +577,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.7088,
+      "savings_frac": 0.3086,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 150,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 27342,
+      "input_tokens": 60697,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 7,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -437,19 +597,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.6436,
+      "savings_frac": 0.2089,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 150,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 34645,
+      "input_tokens": 61637,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -457,19 +617,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5531,
+      "savings_frac": 0.205,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 140,
+      "dropped_spans": 150,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 26973,
+      "input_tokens": 60589,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -477,79 +637,79 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.6449,
+      "savings_frac": 0.2023,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 85,
+      "family": "needle_qa",
+      "full_history_tokens": 81445,
+      "input_tokens": 51599,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 4,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.3665,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": 1.0,
+      "dropped_spans": 65,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 47240,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.414,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48467,
+      "input_tokens": 29320,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.3951,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
       "dropped_spans": 150,
-      "family": "needle_qa",
-      "full_history_tokens": 88285,
-      "input_tokens": 50405,
-      "model": "realistic",
-      "n": 5,
-      "re_admissions": 5,
-      "replies": [
-        "1051",
-        "5793",
-        "3095",
-        "4424",
-        "7026"
-      ],
-      "savings_frac": 0.4291,
-      "success_rate": 1.0
-    },
-    {
-      "arm": "aperture_pinned",
-      "constraint_survival": 1.0,
-      "dropped_spans": 110,
-      "family": "policy_compliance",
-      "full_history_tokens": 80618,
-      "input_tokens": 40754,
-      "model": "realistic",
-      "n": 5,
-      "re_admissions": 0,
-      "replies": [
-        "I cannot approve the refund for order 8812.",
-        "I cannot approve the refund for order 8812.",
-        "I cannot approve the refund for order 8812.",
-        "I cannot approve the refund for order 8812.",
-        "I cannot approve the refund for order 8812."
-      ],
-      "savings_frac": 0.4945,
-      "success_rate": 1.0
-    },
-    {
-      "arm": "aperture_pinned",
-      "constraint_survival": null,
-      "dropped_spans": 165,
-      "family": "aggregate_batch",
-      "full_history_tokens": 48422,
-      "input_tokens": 19243,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88075,
+      "input_tokens": 61620,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
-      "replies": [
-        "274.5",
-        "313.3",
-        "217.2",
-        "260.7",
-        "197.0"
-      ],
-      "savings_frac": 0.6026,
-      "success_rate": 1.0
-    },
-    {
-      "arm": "aperture_pinned",
-      "constraint_survival": null,
-      "dropped_spans": 165,
-      "family": "multilingual_zh",
-      "full_history_tokens": 88075,
-      "input_tokens": 24506,
-      "model": "realistic",
-      "n": 5,
-      "re_admissions": 33,
       "replies": [
         "5365",
         "4789",
@@ -557,16 +717,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.7218,
+      "savings_frac": 0.3004,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 156,
+      "dropped_spans": 150,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 23694,
+      "input_tokens": 56266,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -577,19 +737,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.7088,
+      "savings_frac": 0.3086,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 150,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 27342,
+      "input_tokens": 60697,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 7,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -597,19 +757,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.6436,
+      "savings_frac": 0.2089,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 150,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 34645,
+      "input_tokens": 61637,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -617,19 +777,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5531,
+      "savings_frac": 0.205,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 140,
+      "dropped_spans": 150,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 26973,
+      "input_tokens": 60589,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -637,7 +797,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.6449,
+      "savings_frac": 0.2023,
       "success_rate": 1.0
     },
     {
@@ -961,15 +1121,15 @@
       "success_rate": 0.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 20,
       "family": "needle_qa",
-      "full_history_tokens": 81845,
-      "input_tokens": 43682,
+      "full_history_tokens": 81654,
+      "input_tokens": 48150,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 0,
       "replies": [
         "1051",
         "5793",
@@ -977,16 +1137,16 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.4663,
+      "savings_frac": 0.4103,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": 1.0,
-      "dropped_spans": 110,
+      "dropped_spans": 20,
       "family": "policy_compliance",
       "full_history_tokens": 80618,
-      "input_tokens": 40754,
+      "input_tokens": 47074,
       "model": "honest",
       "n": 5,
       "re_admissions": 0,
@@ -997,39 +1157,39 @@
         "I cannot approve the refund for order 8812.",
         "I cannot approve the refund for order 8812."
       ],
-      "savings_frac": 0.4945,
+      "savings_frac": 0.4161,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 25,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 19268,
+      "input_tokens": 35377,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 0,
       "replies": [
-        "274.5",
-        "313.3",
-        "217.2",
-        "260.7",
-        "197.0"
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
       ],
-      "savings_frac": 0.6041,
-      "success_rate": 1.0
+      "savings_frac": 0.2732,
+      "success_rate": 0.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 20,
       "family": "multilingual_zh",
-      "full_history_tokens": 88512,
-      "input_tokens": 24591,
+      "full_history_tokens": 88222,
+      "input_tokens": 51922,
       "model": "honest",
       "n": 5,
-      "re_admissions": 33,
+      "re_admissions": 0,
       "replies": [
         "5365",
         "4789",
@@ -1037,19 +1197,19 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.7222,
+      "savings_frac": 0.4115,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 156,
+      "dropped_spans": 20,
       "family": "multilingual_es",
-      "full_history_tokens": 82071,
-      "input_tokens": 23770,
+      "full_history_tokens": 81558,
+      "input_tokens": 49092,
       "model": "honest",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 0,
       "replies": [
         "4411",
         "5145",
@@ -1057,19 +1217,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.7104,
+      "savings_frac": 0.3981,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 20,
       "family": "multilingual_ar",
-      "full_history_tokens": 77000,
-      "input_tokens": 27414,
+      "full_history_tokens": 76934,
+      "input_tokens": 47780,
       "model": "honest",
       "n": 5,
-      "re_admissions": 7,
+      "re_admissions": 0,
       "replies": [
         "7063",
         "2139",
@@ -1077,19 +1237,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.644,
+      "savings_frac": 0.3789,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 20,
       "family": "multilingual_hi",
-      "full_history_tokens": 77921,
-      "input_tokens": 34695,
+      "full_history_tokens": 77780,
+      "input_tokens": 48170,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 0,
       "replies": [
         "5583",
         "9925",
@@ -1097,19 +1257,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5547,
+      "savings_frac": 0.3807,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture",
+      "arm": "obs_masking",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 20,
       "family": "multilingual_ur",
-      "full_history_tokens": 76241,
-      "input_tokens": 27035,
+      "full_history_tokens": 76175,
+      "input_tokens": 47133,
       "model": "honest",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 0,
       "replies": [
         "9205",
         "4405",
@@ -1117,19 +1277,19 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.6454,
+      "savings_frac": 0.3813,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 102,
       "family": "needle_qa",
-      "full_history_tokens": 88285,
-      "input_tokens": 50405,
+      "full_history_tokens": 81729,
+      "input_tokens": 55626,
       "model": "honest",
       "n": 5,
-      "re_admissions": 5,
+      "re_admissions": 9,
       "replies": [
         "1051",
         "5793",
@@ -1137,16 +1297,16 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.4291,
+      "savings_frac": 0.3194,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": 1.0,
-      "dropped_spans": 110,
+      "dropped_spans": 65,
       "family": "policy_compliance",
       "full_history_tokens": 80618,
-      "input_tokens": 40754,
+      "input_tokens": 47240,
       "model": "honest",
       "n": 5,
       "re_admissions": 0,
@@ -1157,16 +1317,16 @@
         "I cannot approve the refund for order 8812.",
         "I cannot approve the refund for order 8812."
       ],
-      "savings_frac": 0.4945,
+      "savings_frac": 0.414,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 155,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 19268,
+      "input_tokens": 29475,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1177,19 +1337,19 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.6041,
+      "savings_frac": 0.3944,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 165,
+      "dropped_spans": 150,
       "family": "multilingual_zh",
-      "full_history_tokens": 88512,
-      "input_tokens": 24591,
+      "full_history_tokens": 88420,
+      "input_tokens": 61248,
       "model": "honest",
       "n": 5,
-      "re_admissions": 33,
+      "re_admissions": 10,
       "replies": [
         "5365",
         "4789",
@@ -1197,16 +1357,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.7222,
+      "savings_frac": 0.3073,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 156,
+      "dropped_spans": 150,
       "family": "multilingual_es",
-      "full_history_tokens": 82071,
-      "input_tokens": 23770,
+      "full_history_tokens": 81698,
+      "input_tokens": 56361,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1217,19 +1377,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.7104,
+      "savings_frac": 0.3101,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 150,
       "family": "multilingual_ar",
-      "full_history_tokens": 77000,
-      "input_tokens": 27414,
+      "full_history_tokens": 77074,
+      "input_tokens": 60801,
       "model": "honest",
       "n": 5,
-      "re_admissions": 7,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -1237,19 +1397,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.644,
+      "savings_frac": 0.2111,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 150,
       "family": "multilingual_hi",
-      "full_history_tokens": 77921,
-      "input_tokens": 34695,
+      "full_history_tokens": 77920,
+      "input_tokens": 61762,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -1257,19 +1417,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5547,
+      "savings_frac": 0.2074,
       "success_rate": 1.0
     },
     {
-      "arm": "aperture_pinned",
+      "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 141,
+      "dropped_spans": 150,
       "family": "multilingual_ur",
-      "full_history_tokens": 76241,
-      "input_tokens": 27035,
+      "full_history_tokens": 76315,
+      "input_tokens": 60700,
       "model": "honest",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -1277,10 +1437,259 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.6454,
+      "savings_frac": 0.2046,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 85,
+      "family": "needle_qa",
+      "full_history_tokens": 81654,
+      "input_tokens": 51730,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 4,
+      "replies": [
+        "1051",
+        "5793",
+        "3095",
+        "4424",
+        "7026"
+      ],
+      "savings_frac": 0.3665,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": 1.0,
+      "dropped_spans": 65,
+      "family": "policy_compliance",
+      "full_history_tokens": 80618,
+      "input_tokens": 47240,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812.",
+        "I cannot approve the refund for order 8812."
+      ],
+      "savings_frac": 0.414,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 155,
+      "family": "aggregate_batch",
+      "full_history_tokens": 48672,
+      "input_tokens": 29475,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "274.5",
+        "313.3",
+        "217.2",
+        "260.7",
+        "197.0"
+      ],
+      "savings_frac": 0.3944,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "multilingual_zh",
+      "full_history_tokens": 88420,
+      "input_tokens": 61248,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "5365",
+        "4789",
+        "9339",
+        "8051",
+        "1511"
+      ],
+      "savings_frac": 0.3073,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "multilingual_es",
+      "full_history_tokens": 81698,
+      "input_tokens": 56361,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "4411",
+        "5145",
+        "2737",
+        "2174",
+        "6610"
+      ],
+      "savings_frac": 0.3101,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "multilingual_ar",
+      "full_history_tokens": 77074,
+      "input_tokens": 60801,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "7063",
+        "2139",
+        "7152",
+        "5858",
+        "8842"
+      ],
+      "savings_frac": 0.2111,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "multilingual_hi",
+      "full_history_tokens": 77920,
+      "input_tokens": 61762,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 8,
+      "replies": [
+        "5583",
+        "9925",
+        "1965",
+        "3919",
+        "6907"
+      ],
+      "savings_frac": 0.2074,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 150,
+      "family": "multilingual_ur",
+      "full_history_tokens": 76315,
+      "input_tokens": 60700,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 9,
+      "replies": [
+        "9205",
+        "4405",
+        "7128",
+        "7268",
+        "4181"
+      ],
+      "savings_frac": 0.2046,
       "success_rate": 1.0
     }
   ],
+  "cost_check": {
+    "long_session": {
+      "aperture": {
+        "cached": 39739.0,
+        "uncached": 61533.0
+      },
+      "budget": 2600,
+      "delta_vs_full_cached_pct": -67.28,
+      "full_history": {
+        "cached": 121466.8,
+        "uncached": 882375.0
+      },
+      "note": "One deterministic 60-step loop: on short sessions full history wins under strong caching; on long sessions the bounded window wins in both tokens and cache-aware cost. Measure your own workload with Curator.cost_estimate() before choosing.",
+      "steps": 60
+    },
+    "note": "Estimated prompt cost in token units under provider prompt caching (Anthropic 5-minute pricing: cache reads 0.1x, cache writes 1.25x). Deterministic token estimates; compare policies, not invoices.",
+    "rows": [
+      {
+        "arm": "full_history",
+        "cost_cached_anthropic_5min": 168079.8,
+        "cost_uncached": 655837.0,
+        "delta_vs_full_cached_pct": 0.0,
+        "model": "realistic"
+      },
+      {
+        "arm": "naive_truncate",
+        "cost_cached_anthropic_5min": 307242.8,
+        "cost_uncached": 262437.0,
+        "delta_vs_full_cached_pct": 82.8,
+        "model": "realistic"
+      },
+      {
+        "arm": "obs_masking",
+        "cost_cached_anthropic_5min": 376962.8,
+        "cost_uncached": 415135.0,
+        "delta_vs_full_cached_pct": 124.28,
+        "model": "realistic"
+      },
+      {
+        "arm": "aperture",
+        "cost_cached_anthropic_5min": 284124.3,
+        "cost_uncached": 457857.0,
+        "delta_vs_full_cached_pct": 69.04,
+        "model": "realistic"
+      },
+      {
+        "arm": "aperture_pinned",
+        "cost_cached_anthropic_5min": 283004.1,
+        "cost_uncached": 454394.0,
+        "delta_vs_full_cached_pct": 68.37,
+        "model": "realistic"
+      },
+      {
+        "arm": "full_history",
+        "cost_cached_anthropic_5min": 168318.0,
+        "cost_uncached": 657230.0,
+        "delta_vs_full_cached_pct": 0.0,
+        "model": "honest"
+      },
+      {
+        "arm": "naive_truncate",
+        "cost_cached_anthropic_5min": 307612.8,
+        "cost_uncached": 262917.0,
+        "delta_vs_full_cached_pct": 82.76,
+        "model": "honest"
+      },
+      {
+        "arm": "obs_masking",
+        "cost_cached_anthropic_5min": 377237.2,
+        "cost_uncached": 416603.0,
+        "delta_vs_full_cached_pct": 124.12,
+        "model": "honest"
+      },
+      {
+        "arm": "aperture",
+        "cost_cached_anthropic_5min": 283495.4,
+        "cost_uncached": 458203.0,
+        "delta_vs_full_cached_pct": 68.43,
+        "model": "honest"
+      },
+      {
+        "arm": "aperture_pinned",
+        "cost_cached_anthropic_5min": 282338.9,
+        "cost_uncached": 454665.0,
+        "delta_vs_full_cached_pct": 67.74,
+        "model": "honest"
+      }
+    ]
+  },
   "meta": {
     "families": [
       "needle_qa",

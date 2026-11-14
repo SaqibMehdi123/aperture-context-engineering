@@ -43,6 +43,7 @@ from aperture_lite.engine import (
     Window,
     WindowDiff,
     estimate_tokens,
+    looks_like_constraint,
     missing_evidence,
     op_dedupe,
     op_elide,
@@ -51,9 +52,10 @@ from aperture_lite.engine import (
     specific_references,
 )
 from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
+from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.4.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "__version__",
@@ -77,6 +79,7 @@ __all__ = [
     "spans_to_messages",
     "has_orphan_tool_message",
     "estimate_tokens",
+    "looks_like_constraint",
     "salient_tokens",
     "missing_evidence",
     "specific_references",
@@ -85,6 +88,8 @@ __all__ = [
     "op_keep_recent",
     "op_dedupe",
     "op_elide",
+    "bind_tools",
+    "ARCHIVE_SEARCH_TOOL",
     # span classes
     "SPAN_SYSTEM",
     "SPAN_CONSTRAINT",

@@ -57,7 +57,7 @@ exactly what is inside and what is not.
 The parent project's P2 real-model runs (Groq qwen3-27b, Gemini flash;
 free tiers) measured 36-60% input-token savings but a parity break on
 needle-recall tasks. Root cause, mechanically verified in the parent repo
-(`docs/LIVE-FINDINGS.md` + `scripts/needle_window_probe.py`):
+(`references/live-findings.md`; raw transcripts and the needle probe live in the parent Aperture repo):
 
 - truncation arms dropped the early fact spans (0/4 facts in window);
 - the archive ranked the asked fact FIRST (retrieval was healthy);

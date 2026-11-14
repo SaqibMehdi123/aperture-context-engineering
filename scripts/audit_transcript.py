@@ -129,10 +129,39 @@ def main() -> None:
         protect_substrings=args.protect_substring,
     )
 
+    # v0.6 hysteresis: below the compact-high water mark the window is
+    # append-only by design (cache-friendly), so a transcript that fits its
+    # budget honestly shows 0% savings. To answer "what WOULD the policy
+    # save under pressure?", project with a budget that actually binds
+    # (60% of the transcript's own size).
+    projection = None
+    if rep.savings_frac == 0.0:
+        total = sum(
+            estimate_tokens(m.get("content") if isinstance(m.get("content"), str)
+                            else json.dumps(m.get("content"), ensure_ascii=False, default=str))
+            for m in msgs
+        )
+        pressure_budget = max(256, int(total * 0.6))
+        _, proj_rep = curate_messages(
+            msgs,
+            token_budget=pressure_budget,
+            threshold=args.threshold,
+            keep_n=args.keep_n,
+            protect_substrings=args.protect_substring,
+        )
+        projection = {
+            "budget": pressure_budget,
+            "input_tokens": proj_rep.input_tokens,
+            "output_tokens": proj_rep.output_tokens,
+            "savings_frac": proj_rep.savings_frac,
+            "n_dropped": len(proj_rep.dropped),
+            "n_re_admitted": len(proj_rep.re_admitted),
+        }
+
     if args.json:
         print(json.dumps({"health": [
             {"status": s, "label": l, "detail": d} for s, l, d in checks
-        ], **rep.as_dict()}, indent=2, ensure_ascii=False))
+        ], **rep.as_dict(), "pressure_projection": projection}, indent=2, ensure_ascii=False))
         return
 
     print("=" * 66)
@@ -148,6 +177,13 @@ def main() -> None:
     print(f"tokens as-is          : {rep.input_tokens:,}")
     print(f"tokens under policy   : {rep.output_tokens:,}")
     print(f"savings               : {rep.savings_frac:.0%}")
+    if projection:
+        print(f"(at this budget the window never crosses the compaction")
+        print(f" high-water mark - append-only by design, cache-friendly)")
+        print(f"projected under a binding budget of {projection['budget']:,} tokens:")
+        print(f"  {projection['input_tokens']:,} -> {projection['output_tokens']:,} tokens"
+              f" ({projection['savings_frac']:.0%} saved, {projection['n_dropped']} spans archived,"
+              f" {projection['n_re_admitted']} re-admitted)")
     if rep.over_budget:
         print("over budget after curation: YES - protected/pending content alone "
               "exceeds the budget; raise it")

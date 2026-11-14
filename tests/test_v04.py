@@ -118,12 +118,18 @@ def test_merge_system_collapses_to_one_leading_system_message():
         {"role": "user", "content": "filler " + "y " * 200},
         {"role": "user", "content": "what is our refund policy?"},
     ]
-    out, _ = curate_messages(msgs, token_budget=600, merge_system=True)
+    out, rep = curate_messages(msgs, token_budget=600, merge_system=True)
     system_msgs = [m for m in out if m["role"] == "system"]
-    assert len(system_msgs) <= 1
-    if system_msgs:
-        assert out[0]["role"] == "system"
-        assert "never refund" in out[0]["content"]  # constraint merged into head
+    # exactly one system message: the real one (B1 - sniffed user constraints
+    # are pinned but NEVER re-labeled as system)
+    assert len(system_msgs) == 1
+    assert out[0]["role"] == "system"
+    assert "You are a support agent." in out[0]["content"]
+    assert "never refund" not in out[0]["content"]  # user text never promoted
+    assert any(
+        m["role"] == "user" and "never refund" in m["content"] for m in out
+    ), "the constraint survives as a pinned USER message"
+    assert any(p["bytes"] > 0 for p in rep.protected)
 
 
 # --------------------------------------------------------------------------
@@ -144,9 +150,13 @@ def test_bulky_pending_question_is_never_silently_dropped():
 
 def test_stale_question_can_still_age_out_by_count():
     # the pending question is not immortal: once keep_n newer droppable
-    # spans exist it ages out (and stays recoverable from the archive)
+    # spans exist it ages out (and stays recoverable from the archive).
+    # Hysteresis is disabled (compact_high ~ 0) so the count cap applies on
+    # every step; first-user pinning is off because this test targets the
+    # aging mechanic, not the task-statement guarantee (covered in v0.6).
     ap = Curator(token_budget=10_000, threshold=0.0, keep_n=1, dedupe_at=1.1,
-                 auto_readmit=False, session_id="age")
+                 auto_readmit=False, session_id="age", pin_first_user=False,
+                 compact_high=0.001, compact_low=0.0)
     ap.system("sys")
     ap.ingest("old question about vault 9", role="user")
     for i in range(4):
@@ -260,12 +270,15 @@ def test_cache_stability_detects_midwindow_rewrites():
         ap.prepare()
     assert ap.savings()["cache_stability"] == 1.0  # append-only growth is cache-safe
 
+    # hysteresis (B2): the window stays append-only below the high-water
+    # mark, and one deep compaction above it - so stability drops only when
+    # compaction actually fires (turns sized to cross the 0.72x mark)
     ap2 = Curator(token_budget=200, threshold=0.05, keep_n=1, session_id="churn")
     ap2.system("sys")
-    for i in range(6):
-        ap2.ingest(f"turn {i} " + "x " * 30, role="user")
+    for i in range(8):
+        ap2.ingest(f"turn {i} " + "x " * 60, role="user")
         ap2.prepare()
-    assert ap2.savings()["cache_stability"] < 1.0  # drops busted the prefix
+    assert ap2.savings()["cache_stability"] < 1.0  # the compaction busted the prefix
 
 
 # --------------------------------------------------------------------------
