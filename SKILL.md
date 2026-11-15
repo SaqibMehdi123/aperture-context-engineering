@@ -50,7 +50,7 @@ scripts/
   run_eval.py             deterministic proof suite (8 task families x 5 arms)
   run_demo.py             two-minute narrative demo
   audit_transcript.py     savings audit + context-health lint for a transcript
-tests/                    82 unit tests (pytest), incl. adversarial regressions
+tests/                    98 unit tests (pytest), incl. adversarial regressions
 examples/sample_transcript.jsonl   realistic agent session for audit mode
 references/
   architecture.md         design mapping to the Aperture specification
@@ -70,7 +70,7 @@ for the user, not quoted:
 cd <skill-directory>
 python scripts/run_demo.py        # narrative: naive fails, aperture passes
 python scripts/run_eval.py        # full suite -> results/eval-report.{json,md}
-python -m pytest tests/ -q        # 82 unit tests
+python -m pytest tests/ -q        # 98 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
