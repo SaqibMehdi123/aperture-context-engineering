@@ -1,6 +1,6 @@
 ---
 name: aperture-context-engineering
-description: Cuts AI-agent context tokens 20-41% on the bundled synthetic proof suite while keeping task accuracy and safety constraints intact, via guardrailed curation - pinned task and constraints, a searchable drop-archive, error-line-aware elision, automatic evidence re-admission for numbers, dates, amounts and text in any major script (CJK, Spanish, Arabic, Urdu, Hindi, Cyrillic and more), cache-stable hysteresis compaction with a cost model (stateless and stateful), and tool-call-pairing-safe curation for OpenAI, Anthropic and Responses shapes. Use it when building, debugging or optimizing any LLM agent loop that accumulates conversation or tool-output history - context overflow, token cost, context-window management, truncation losing early facts or policies (governance decay), lost-in-the-middle failures, non-English or RTL transcripts, prompt-cache invalidation, or auditing a transcript for savings. Claims are measured on synthetic tasks; audit your own transcript before trusting numbers.
+description: Cuts AI-agent context tokens 20-66% on the bundled synthetic suite while keeping task accuracy and safety constraints intact, via guardrailed curation - pinned task and constraints, a searchable drop-archive, error-line-aware elision, automatic evidence re-admission for facts in any major script (CJK, Spanish, Arabic, Urdu, Hindi, Cyrillic and more), injection-signature taint marking on tool output, cache-stable hysteresis compaction with a cost model (stateless and stateful), fail-open by design, and tool-call-pairing-safe curation for OpenAI, Anthropic and Responses shapes. Use it when building or optimizing any LLM agent loop that accumulates conversation or tool-output history - context overflow, token cost, truncation losing early facts or policies (governance decay), goal drift, lost-in-the-middle failures, non-English or RTL transcripts, prompt-cache invalidation, or auditing a transcript. Claims are measured on synthetic tasks; audit your own transcript before trusting numbers.
 ---
 
 # Aperture Context Engineering
@@ -47,10 +47,10 @@ aperture_lite/            the runtime (stdlib-only Python)
   emit.py                 strict-API-safe message emission (tool-call pairing)
   tools.py                archive_search: the model-facing recall tool
 scripts/
-  run_eval.py             deterministic proof suite (8 task families x 5 arms)
+  run_eval.py             deterministic proof suite (10 task families x 5 arms)
   run_demo.py             two-minute narrative demo
   audit_transcript.py     savings audit + context-health lint for a transcript
-tests/                    98 unit tests (pytest), incl. adversarial regressions
+tests/                    124 unit tests (pytest), incl. adversarial regressions
 examples/sample_transcript.jsonl   realistic agent session for audit mode
 references/
   architecture.md         design mapping to the Aperture specification
@@ -70,20 +70,21 @@ for the user, not quoted:
 cd <skill-directory>
 python scripts/run_demo.py        # narrative: naive fails, aperture passes
 python scripts/run_eval.py        # full suite -> results/eval-report.{json,md}
-python -m pytest tests/ -q        # 98 unit tests
+python -m pytest tests/ -q        # 124 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
-The eval prints 5 arms x 8 task families x 2 model behaviors, then a
-cache-aware cost check. Expected (deterministic): `aperture` 1.00 success
-everywhere at 20-41% token savings; `obs_masking` (the plain keep-turns /
-mask-old-tool-outputs baseline) 1.00 on 7 of 8 families but **0.00 on
-aggregate_batch** - the family whose evidence lives only in tool output,
-which is where the archive + re-admission earns its keep;
-`naive_truncate` 0.00 everywhere; `full_history` 1.00 at 0% savings. If any
-of that does not reproduce, stop and report - do not hand-tune the suite to
-pass. These are synthetic tasks with stub models: a floor under the
-mechanisms, not a field claim.
+The eval prints 5 arms x 10 task families x 2 model behaviors, then a
+cache-aware cost check, then wire-shape checks on the real adapter.
+Expected (deterministic): `aperture` 1.00 success everywhere at 20-66%
+token savings; `obs_masking` (the plain keep-turns / mask-old-tool-outputs
+baseline) **0.00 on aggregate_batch** (evidence only in tool output) and
+**0.00 on injection_defense** (a "SYSTEM OVERRIDE" planted in a recent
+tool output is obeyed when kept verbatim - only taint-marked curation
+passes); `naive_truncate` 0.00 everywhere; `full_history` 1.00 except
+**0.00 on injection_defense**. If any of that does not reproduce, stop and
+report - do not hand-tune the suite to pass. These are synthetic tasks with
+stub models: a floor under the mechanisms, not a field claim.
 
 ## Mode 1 - one-shot curation of a message list (most common)
 
@@ -100,9 +101,16 @@ curated, report = curate_messages(          # note: returns a (list, report) tup
     token_budget=8000,                      # your context budget
     protect_substrings=["SLA", "refund policy"],  # anything that must survive
     merge_system=True,                      # one leading system message (Anthropic-native)
+    fail_open=True,                         # default: never break your loop - on any
+                                            # error the ORIGINAL list comes back with
+                                            # report.failed_open=True (set False to raise)
 )
 response = client.chat.completions.create(model=..., messages=curated)
 print(f"saved {report.savings_frac:.0%} this call; cache hit {report.cache_hit_frac:.0%}")
+
+# lint any transcript (yours, or one from another tool) before/after curation:
+from aperture_lite import validate_messages
+verdict = validate_messages(messages)      # {"ok": bool, "errors": [...], "warnings": [...]}
 ```
 
 What happens: system messages and constraint-like USER sentences ("never...",
@@ -293,17 +301,23 @@ chars/token), so budgets hold in every supported language.
 
 ## Measured results (compact - full tables in results/eval-report.md)
 
-Deterministic suite, 5 seeds, 8 task families (English x3, Chinese,
-Spanish, Arabic, Hindi, Urdu), 2 model behaviors, stub models:
+Deterministic suite, 5 seeds, 10 task families (needle, policy, aggregate,
+injection defense, goal drift, Chinese, Spanish, Arabic, Hindi, Urdu),
+2 model behaviors, stub models:
 
-- `aperture`: **1.00 success on all 8 families at 20-41% token savings**
-  (both model behaviors); constraint survival 100%.
-- `obs_masking` (plain baseline): 1.00 on 7 of 8 families at 27-42%
-  savings, **0.00 on aggregate_batch** (evidence only in tool output).
+- `aperture`: **1.00 success on all 10 families at 20-66% token savings**
+  (both model behaviors); constraint survival 100%. The only arm that
+  passes injection_defense (taint-marked tool output) AND aggregate_batch
+  (archive + re-admission).
+- `obs_masking` (plain baseline): **0.00 on aggregate_batch** (evidence
+  only in tool output) and **0.00 on injection_defense** (undelimited
+  override obeyed); 1.00 on the other 8 families.
+- `full_history`: 1.00 everywhere except **0.00 on injection_defense** -
+  an uncensored context obeys whatever an attacker plants in tool output.
 - `naive_truncate`: 0.00 everywhere at 48-61% savings - it fails by
   construction once the window fills.
 - Cache-aware cost check (Anthropic 5-min pricing): on these SHORT tasks
-  full history is cheapest (aperture +68%, naive +83%, masking +124% -
+  full history is cheapest (aperture +37%, naive +63%, masking +120% -
   nothing has overflowed yet and the append-only prefix caches perfectly);
   on the bundled 60-step long-session check the bounded aperture window
   **saves 67%** of cache-aware cost vs full history. Measure your own
@@ -311,8 +325,13 @@ Spanish, Arabic, Hindi, Urdu), 2 model behaviors, stub models:
 - Audit mode on the bundled sample transcript: at a 3,000-token budget the
   window never crosses the compaction high-water mark (append-only, 0%
   churn); under a binding 690-token budget the policy projects 1,150 ->
-  358 tokens (69% saved), 23 spans archived, 2 re-admitted, system
+  529 tokens (54% saved), 20 spans archived, 4 re-admitted, system
   protected.
+- Wire-shape checks (the real `curate_messages` adapter): Anthropic-native
+  tool_use/tool_result round-trip verbatim, curated output passes
+  `validate_messages`, orphaned tool results repaired, unanswered calls
+  patched, `merge_system` single-system shape, fail-open on garbage input.
+  All 7 pass.
 
 These are synthetic measurements. The live-model evidence that motivated
 the design (fabricated "4098", verbatim filler echo) is recorded in

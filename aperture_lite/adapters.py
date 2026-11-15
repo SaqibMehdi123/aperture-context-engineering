@@ -48,9 +48,9 @@ from aperture_lite.engine import (
     Span,
     _cut_head,
     _cut_tail,
-    estimate_tokens,
     looks_like_constraint,
 )
+import aperture_lite.engine as _eng  # attribute access: set_token_counter() must take effect here too
 
 # Backward-compatible alias: the independent stress suite imports the
 # sniffer under its pre-0.6 private name (re-exported here).
@@ -63,6 +63,23 @@ SNIFF_PIN_CAP = 400
 # B3: a provider-native tool_result block whose string content exceeds this
 # many tokens is masked at ingest (head+tail excerpt; full original archived).
 _STRUCTURED_MASK_TOKENS = 400
+
+
+def _count_images(content: Any) -> int:
+    """Image blocks in a message payload (P0-2.8). Counts the OpenAI
+    chat shape ("image_url"), the Anthropic-native shape ("image") and
+    the Responses-API shape ("input_image"), including images nested in
+    tool_result content lists. Each image costs IMAGE_TOKENS in the span."""
+    n = 0
+    if isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict):
+                btype = block.get("type")
+                if btype in ("image", "image_url", "input_image"):
+                    n += 1
+                elif btype == "tool_result":
+                    n += _count_images(block.get("content"))
+    return n
 
 
 def _content_str(content: Any) -> str:
@@ -130,7 +147,7 @@ def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, 
     order are untouched - mask, never delete."""
 
     def mask_str(s: str, hint: str) -> str:
-        if estimate_tokens(s) <= _STRUCTURED_MASK_TOKENS:
+        if _eng.estimate_tokens(s) <= _STRUCTURED_MASK_TOKENS:
             return s
         head = _cut_head(s, 150)
         tail = _cut_tail(s, 100)
@@ -215,6 +232,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             ap._add(  # noqa: SLF001
                 text or "Calling tool",
                 SPAN_ASSISTANT,
+                extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
                 meta={
                     "msg_extra": json.dumps({"tool_calls": m["tool_calls"]}),
                     "raw_msg": _raw(m),
@@ -228,6 +246,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
                 text or "(assistant action)",
                 SPAN_ASSISTANT,
                 pinned=True,  # provider-native pair: masked, never dropped
+                extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
                 meta={"raw_msg": _raw(m), "provider_native": "anthropic"},
             )
             return
@@ -254,7 +273,13 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             pinned = False  # plain string tool output: fully curatable
         if extra:
             meta["msg_extra"] = json.dumps(extra)
-        ap._add(text or "(empty tool result)", SPAN_TOOL_RESULT, pinned=pinned, meta=meta or None)  # noqa: SLF001
+        ap._add(  # noqa: SLF001
+            text or "(empty tool result)",
+            SPAN_TOOL_RESULT,
+            pinned=pinned,
+            extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
+            meta=meta or None,
+        )
         return
 
     # -- user (the ONLY sniffable role - B1/D2) ---------------------------
@@ -274,11 +299,17 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         if substrate_hit:
             pin = True  # explicit user request: protect regardless of size
             meta["protected_substring"] = "true"
-        elif not structured and looks_like_constraint(text) and estimate_tokens(text) <= SNIFF_PIN_CAP:
+        elif not structured and looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
             # B1/D2: sniff only user turns; keep the user role; cap the pin.
             pin = True
             meta["sniffed"] = "constraint-like"
-    span = ap.ingest(text, role="user", pin=pin, meta=meta or None)
+    span = ap.ingest(
+        text,
+        role="user",
+        pin=pin,
+        extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
+        meta=meta or None,
+    )
     if structured and span.meta.get("msg_extra") is None:
         pass  # raw_msg already carried; nothing more to merge
     _ = span  # (span meta merged inside ingest)
@@ -305,6 +336,8 @@ class CurationReport:
     over_budget: bool = False
     cache_hit_frac: float = 0.0
     cost_estimate: dict[str, Any] = field(default_factory=dict)
+    error: str | None = None  # P0-2.7: set when curation failed open
+    failed_open: bool = False  # True => messages returned unchanged
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -318,6 +351,8 @@ class CurationReport:
             "over_budget": self.over_budget,
             "cache_hit_frac": self.cache_hit_frac,
             "cost_estimate": self.cost_estimate,
+            "error": self.error,
+            "failed_open": self.failed_open,
             "dropped": self.dropped,
             "re_admitted": self.re_admitted,
             "protected": self.protected,
@@ -333,6 +368,45 @@ def to_messages(spans, merge_system: bool = False, api_safe: bool = True) -> lis
 
 
 def curate_messages(
+    messages: list[dict[str, str]],
+    token_budget: int = 8192,
+    threshold: float = 0.5,
+    keep_n: int = 6,
+    dedupe_at: float = 0.2,
+    protect_substrings: list[str] | None = None,
+    auto_readmit: bool = True,
+    merge_system: bool = False,
+    fail_open: bool = True,
+) -> tuple[list[dict[str, str]], CurationReport]:
+    """Curate an OpenAI-style message list under a token budget (safe wrapper).
+
+    Behavioral contract: see `_curate_messages_impl` (system/constraint
+    protection, drop->archive->retrieve, evidence re-admission, first-user
+    pinning, deterministic cache-stable replay, endpoint-safe output).
+    Returns (curated_messages, report).
+
+    P0-2.7 fail-open guard: curation must never break the caller's agent
+    loop. If anything raises (malformed messages, an exotic provider
+    shape, a bug), the ORIGINAL message list is returned unchanged and
+    `report.failed_open=True` with `report.error` set - the loop keeps
+    running on valid, if uncurated, input. Pass `fail_open=False` to
+    re-raise instead (tests, CI, debugging).
+    """
+    try:
+        return _curate_messages_impl(
+            messages, token_budget, threshold, keep_n, dedupe_at,
+            protect_substrings, auto_readmit, merge_system,
+        )
+    except Exception as exc:  # noqa: BLE001 - fail-open is the contract
+        if not fail_open:
+            raise
+        rep = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+        rep.error = f"{type(exc).__name__}: {exc}"
+        rep.failed_open = True
+        return (list(messages) if isinstance(messages, list) else messages), rep
+
+
+def _curate_messages_impl(
     messages: list[dict[str, str]],
     token_budget: int = 8192,
     threshold: float = 0.5,

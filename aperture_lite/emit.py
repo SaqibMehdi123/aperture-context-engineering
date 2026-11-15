@@ -34,6 +34,7 @@ import json
 from typing import Any, Iterable
 
 from aperture_lite.engine import (
+    INJECTION_MARKER,
     SPAN_ASSISTANT,
     SPAN_CONSTRAINT,
     SPAN_CONVERSATION,
@@ -74,6 +75,9 @@ def _message_for(span) -> dict[str, Any]:
         except (ValueError, TypeError):
             pass
     msg: dict[str, Any] = {"role": ROLE_MAP.get(span.span_class, "user"), "content": span.content}
+    if span.span_class == SPAN_TOOL_RESULT and span.meta.get("injection_guard"):
+        # taint mark (B1 companion): provenance prefix, content verbatim
+        msg["content"] = f"{INJECTION_MARKER}\n{span.content}"
     extra = span.meta.get("msg_extra")
     if extra:
         try:
@@ -192,3 +196,128 @@ def has_orphan_tool_message(messages: list[dict[str, Any]]) -> bool:
                 return True  # orphaned tool result
             open_calls.discard(cid)
     return bool(open_calls)  # unanswered tool calls
+
+
+# --------------------------------------------------------------------------
+# P0-2.6: transcript validation as a public helper. The internals existed
+# for curation; buyers also need a standalone lint for transcripts that
+# arrive from OTHER tools (hand-rolled truncation loops, exports, agents).
+# --------------------------------------------------------------------------
+_VALID_ROLES = {"system", "developer", "user", "assistant", "tool", "function"}
+_VALID_ITEM_TYPES = {"function_call", "function_call_output", "message", "reasoning"}
+_VALID_BLOCK_TYPES = {"text", "image", "image_url", "input_image", "tool_use", "tool_result", "thinking", "document", "input_text", "input_json"}
+
+
+def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
+    """Validate an OpenAI / Anthropic / Responses-style message list.
+
+    Read-only lint; never mutates and never raises on bad input - garbage
+    produces `errors`, not exceptions (mirrors the P0-2.7 fail-open
+    philosophy: report, do not crash).
+
+    Checks
+    - the container is a list of dicts, each with a recognized `role`
+      (or a recognized Responses-API `type`)
+    - tool-call pairing in BOTH directions: every `tool` message answers a
+      live assistant `tool_call` id; every `tool_call` gets an answer
+      (the answer may legitimately arrive later in a live stream, so a
+      trailing unanswered call is a `warning`, mid-list gaps are `errors`
+      when `strict`)
+    - `tool` messages carry `tool_call_id`; `tool_calls` entries carry
+      `id`/`type`/`function`; Anthropic `tool_result` blocks reference a
+      `tool_use` id seen in the same list
+    - content shapes: str, None (assistant tool_calls turns), or a list of
+      blocks with recognized types
+
+    Returns {"ok": bool, "n_messages": int, "errors": [...], "warnings": [...]}
+    where each finding is {"index": int, "code": str, "detail": str}.
+    `ok` is True iff `errors` is empty (warnings alone do not fail).
+    """
+    findings_e: list[dict[str, Any]] = []
+    findings_w: list[dict[str, Any]] = []
+    ok_container = isinstance(messages, list)
+    if not ok_container:
+        return {
+            "ok": False,
+            "n_messages": 0,
+            "errors": [{"index": -1, "code": "not_a_list", "detail": f"expected a list, got {type(messages).__name__}"}],
+            "warnings": [],
+        }
+
+    open_calls: dict[str, int] = {}  # tool_call id -> index of the assistant msg
+    open_tool_uses: dict[str, int] = {}  # anthropic tool_use id -> index
+    n = 0
+    for i, m in enumerate(messages):
+        if not isinstance(m, dict):
+            findings_e.append({"index": i, "code": "not_a_dict", "detail": f"expected a dict, got {type(m).__name__}"})
+            continue
+        n += 1
+        role = m.get("role")
+        mtype = m.get("type")
+        if mtype in _VALID_ITEM_TYPES:  # Responses-API item: shape is opaque here
+            continue
+        if role not in _VALID_ROLES:
+            findings_e.append({"index": i, "code": "bad_role", "detail": f"unrecognized role {role!r}"})
+            continue
+
+        # -- tool-call bookkeeping (OpenAI shape) -------------------------
+        if role == "assistant" and m.get("tool_calls") is not None:
+            calls = m["tool_calls"]
+            if not isinstance(calls, list):
+                findings_e.append({"index": i, "code": "bad_tool_calls", "detail": "tool_calls must be a list"})
+            else:
+                for call in calls:
+                    if not isinstance(call, dict) or not call.get("id") or not isinstance(call.get("function"), dict):
+                        findings_e.append({"index": i, "code": "bad_tool_call", "detail": f"tool_call missing id/function: {call!r}"[:120]})
+                        continue
+                    open_calls[call["id"]] = i
+        if role == "tool":
+            cid = m.get("tool_call_id")
+            if not cid:
+                findings_e.append({"index": i, "code": "tool_missing_call_id", "detail": "tool message without tool_call_id"})
+            elif cid not in open_calls:
+                findings_e.append({"index": i, "code": "orphan_tool_result", "detail": f"tool result answers unknown/removed call {cid!r}"})
+            else:
+                open_calls.pop(cid)
+
+        # -- content shape ------------------------------------------------
+        content = m.get("content")
+        if isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict):
+                    btype = block.get("type")
+                    if btype is not None and btype not in _VALID_BLOCK_TYPES:
+                        findings_w.append({"index": i, "code": "unknown_block_type", "detail": f"content block type {btype!r} not in the known set (may still be valid for your provider)"})
+                    if btype == "tool_result":
+                        tuid = block.get("tool_use_id")
+                        if not tuid:
+                            findings_e.append({"index": i, "code": "tool_result_missing_use_id", "detail": "tool_result block without tool_use_id"})
+                        elif tuid not in open_tool_uses:
+                            findings_e.append({"index": i, "code": "orphan_tool_result", "detail": f"tool_result answers unknown/removed tool_use {tuid!r}"})
+                        else:
+                            open_tool_uses.pop(tuid)
+                    if btype == "tool_use" and block.get("id"):
+                        open_tool_uses[block["id"]] = i
+                elif not isinstance(block, str):
+                    findings_w.append({"index": i, "code": "odd_block", "detail": f"content list item is {type(block).__name__}"})
+        elif content is not None and not isinstance(content, (str, dict)):
+            findings_e.append({"index": i, "code": "bad_content", "detail": f"content must be str/list/dict/None, got {type(content).__name__}"})
+
+    # calls that never got an answer
+    for cid, idx in open_calls.items():
+        findings_w.append({"index": idx, "code": "unanswered_tool_call", "detail": f"assistant tool_call {cid!r} has no tool answer (fine mid-stream; strict endpoints reject it as a final payload)"})
+    for tuid, idx in open_tool_uses.items():
+        findings_w.append({"index": idx, "code": "unanswered_tool_use", "detail": f"anthropic tool_use {tuid!r} has no tool_result"})
+    if strict:
+        # mid-list unanswered calls make the FINAL payload invalid
+        for cid, idx in open_calls.items():
+            findings_e.append({"index": idx, "code": "unanswered_tool_call_strict", "detail": f"tool_call {cid!r} unanswered (strict mode)"})
+        for tuid, idx in open_tool_uses.items():
+            findings_e.append({"index": idx, "code": "unanswered_tool_use_strict", "detail": f"tool_use {tuid!r} unanswered (strict mode)"})
+
+    return {
+        "ok": not findings_e,
+        "n_messages": n,
+        "errors": findings_e,
+        "warnings": findings_w,
+    }

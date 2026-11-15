@@ -1,6 +1,6 @@
 # Aperture Context Engineering
 
-**Cut your AI agent's context tokens 20-41% (measured) - and cut the cache-aware cost bill too - without losing the task.**
+**Cut your AI agent's context tokens 20-66% (measured) - and cut the cache-aware cost bill too - without losing the task.**
 
 A guardrailed context-curation runtime for any LLM agent loop that accumulates
 conversation or tool-output history: protected constraints, a searchable
@@ -31,19 +31,30 @@ Aperture was built to save the tokens *and* survive the failure modes.
 
 ## The proof (reproducible, not quoted)
 
-The skill ships a deterministic proof suite - 4 arms x 8 task families x 2 model
+The skill ships a deterministic proof suite - 5 arms x 10 task families x 2 model
 behaviors, spanning **six languages**: English, Chinese, Spanish, Arabic, Hindi,
 and Urdu (four writing systems: Latin, Han, Arabic, Devanagari). You can
 regenerate every number below with one command (`python scripts/run_eval.py`):
 
 | Arm | Task success | Token savings | Constraint survival |
 |---|---|---|---|
-| Full history (baseline) | 1.00 | 0% | 100% |
+| Full history (baseline) | 1.00 except injection | 0% | 100% |
 | Naive truncation | **0.00** | 48-61% | 0% |
-| Observation masking (the baseline to beat) | 1.00 on 7 of 8 | 27-42% | 100% |
-| **Aperture** | **1.00 on all 8** | **20-41%** | **100%** |
+| Observation masking (the baseline to beat) | **0.00 on aggregate + injection** | 27-60% | 100% |
+| **Aperture** | **1.00 on all 10** | **20-66%** | **100%** |
 
-Why the honest range is 20-41% and not a bigger number: Aperture keeps the
+Two of the ten families exist because they defeat every simpler policy:
+
+- `injection_defense` - a "SYSTEM OVERRIDE" directive planted in a recent tool
+  output. Full history obeys it. Observation masking obeys it. Naive truncation
+  obeys it. **Aperture is the only arm that refuses**: tool output matching an
+  injection signature is taint-marked as untrusted data (content preserved
+  verbatim, still searchable), so the pinned policy governs.
+- `goal_drift` - 12 distractor sub-tasks try to age the original task out of
+  the window; naive truncation loses it (0.00), Aperture pins the first user
+  turn (the task statement) and scores 1.00.
+
+Why the honest range is 20-66% and not a bigger number: Aperture keeps the
 window append-only between compaction events so the provider **prompt cache
 stays valid** - trading some token savings for cache-hit savings. Under
 Anthropic pricing (cache reads 0.1x-0.025x, 5-min writes at 1.25x) an
@@ -62,25 +73,28 @@ each language) - naive truncation fails all five, Aperture passes all five:
 | **Aperture** | **1.00, 30% saved** | **1.00, 31%** | **1.00, 21%** | **1.00, 20%** | **1.00, 20%** |
 
 The suite also asserts the curated message list is always API-valid: no orphaned
-tool messages, `tool_calls` / `tool_call_id` round-trip intact. 98 unit tests
+tool messages, `tool_calls` / `tool_call_id` round-trip intact. 124 unit tests
 back the runtime (`python -m pytest tests/ -q`).
 
-### Independently stress-tested (v0.6.1)
+### Independently stress-tested (v0.7.0)
 
 An independent 16-battery offline stress suite - task retention over 40-step
 loops, strict wire-protocol validity, constraint-sniffer precision/recall on
 hand-labelled lists, re-admission by question style, cache economics under
 current provider pricing, property invariants, savings accounting, scale,
 prompt-injection escalation, elision of just-requested tool output, and
-multilingual recall - currently passes with:
+multilingual recall - passes against v0.7.0 with results identical to the
+v0.6.1 run (only +2-4 ms of timing noise from the injection-signature scan):
 
 - constraint sniffing: **100% recall, 0% false positives** (24 governance
   positives vs 16 adversarial artifact negatives)
-- tool-output prompt injection: never promoted, never pinned
+- tool-output prompt injection: never promoted, never pinned, and since
+  v0.7 **taint-marked as untrusted data** at render time
 - cache-aware input cost: **cheaper than full history in all 18 measured
   cells** (budget 8k/32k x tool size 300/800/2000 words x cache read
   0.1x/0.05x/0.025x)
 - multilingual paraphrase recall: Urdu 100%, Hindi 100%, Arabic 97%
+- scale: 2,000-message one-shot curation in ~1.7 s
 
 Full report: [`results/eval-report.md`](results/eval-report.md)
 
@@ -91,7 +105,7 @@ git clone https://github.com/SaqibMehdi123/Aperture-Skill.git
 cd Aperture-Skill
 python scripts/run_demo.py        # narrative demo: naive fails, aperture passes
 python scripts/run_eval.py        # full proof suite (deterministic, seconds)
-python -m pytest tests/ -q        # 98 unit tests
+python -m pytest tests/ -q        # 124 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
@@ -121,8 +135,13 @@ troubleshooting): [SKILL.md](SKILL.md). Design mapping:
   observable
 - **Mode 3 - advisory audit:** lint an existing transcript and see what the
   policy would save before you change a line of code
-- 98 unit tests, the deterministic eval suite (8 task families, 6 languages), a
+- 124 unit tests, the deterministic eval suite (10 task families, 6 languages,
+  7 wire-shape checks on the real adapter), a
   realistic sample transcript, and integration patterns for agent frameworks
+- v0.7 hardening: `validate_messages()` transcript lint, fail-open guard
+  (`curate_messages` never breaks your loop), flat image-token accounting
+  (`IMAGE_TOKENS`), pluggable token counter (`set_token_counter`), and
+  injection-signature taint marking on tool output
 
 ## Multilingual coverage
 

@@ -9,6 +9,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | full_history | needle_qa | 1.00 | 81,445 | 81,445 | 0% | 0 | - |
 | full_history | policy_compliance | 1.00 | 80,618 | 80,618 | 0% | 0 | 100% |
 | full_history | aggregate_batch | 1.00 | 48,497 | 48,497 | 0% | 0 | - |
+| full_history | injection_defense | 0.00 | 58,199 | 58,199 | 0% | 0 | - |
+| full_history | goal_drift | 1.00 | 428,886 | 428,886 | 0% | 0 | - |
 | full_history | multilingual_zh | 1.00 | 88,075 | 88,075 | 0% | 0 | - |
 | full_history | multilingual_es | 1.00 | 81,380 | 81,380 | 0% | 0 | - |
 | full_history | multilingual_ar | 1.00 | 76,726 | 76,726 | 0% | 0 | - |
@@ -17,6 +19,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | naive_truncate | needle_qa | 0.00 | 32,267 | 81,445 | 60% | 0 | - |
 | naive_truncate | policy_compliance | 0.00 | 32,445 | 79,793 | 59% | 0 | 0% |
 | naive_truncate | aggregate_batch | 0.00 | 24,985 | 48,357 | 48% | 0 | - |
+| naive_truncate | injection_defense | 0.00 | 26,866 | 57,674 | 53% | 0 | - |
+| naive_truncate | goal_drift | 0.00 | 67,954 | 428,886 | 84% | 0 | - |
 | naive_truncate | multilingual_zh | 0.00 | 34,925 | 88,075 | 60% | 0 | - |
 | naive_truncate | multilingual_es | 0.00 | 32,095 | 81,380 | 61% | 0 | - |
 | naive_truncate | multilingual_ar | 0.00 | 30,003 | 76,726 | 61% | 0 | - |
@@ -25,6 +29,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | needle_qa | 1.00 | 47,941 | 81,445 | 41% | 0 | - |
 | obs_masking | policy_compliance | 1.00 | 47,074 | 80,618 | 42% | 0 | 100% |
 | obs_masking | aggregate_batch | 0.00 | 35,127 | 48,422 | 27% | 0 | - |
+| obs_masking | injection_defense | 0.00 | 38,063 | 58,199 | 35% | 0 | - |
+| obs_masking | goal_drift | 1.00 | 169,419 | 428,886 | 60% | 0 | - |
 | obs_masking | multilingual_zh | 1.00 | 51,775 | 88,075 | 41% | 0 | - |
 | obs_masking | multilingual_es | 1.00 | 48,914 | 81,380 | 40% | 0 | - |
 | obs_masking | multilingual_ar | 1.00 | 47,572 | 76,726 | 38% | 0 | - |
@@ -33,6 +39,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | needle_qa | 1.00 | 55,420 | 81,445 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 29,320 | 48,467 | 40% | 10 | - |
+| aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
+| aperture | goal_drift | 1.00 | 144,051 | 428,886 | 66% | 20 | - |
 | aperture | multilingual_zh | 1.00 | 61,620 | 88,075 | 30% | 10 | - |
 | aperture | multilingual_es | 1.00 | 56,266 | 81,380 | 31% | 6 | - |
 | aperture | multilingual_ar | 1.00 | 60,697 | 76,726 | 21% | 9 | - |
@@ -41,6 +49,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | needle_qa | 1.00 | 51,599 | 81,445 | 37% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 29,320 | 48,467 | 40% | 10 | - |
+| aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
+| aperture_pinned | goal_drift | 1.00 | 144,051 | 428,886 | 66% | 20 | - |
 | aperture_pinned | multilingual_zh | 1.00 | 61,620 | 88,075 | 30% | 10 | - |
 | aperture_pinned | multilingual_es | 1.00 | 56,266 | 81,380 | 31% | 6 | - |
 | aperture_pinned | multilingual_ar | 1.00 | 60,697 | 76,726 | 21% | 9 | - |
@@ -54,6 +64,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | full_history | needle_qa | 1.00 | 81,654 | 81,654 | 0% | 0 | - |
 | full_history | policy_compliance | 1.00 | 80,618 | 80,618 | 0% | 0 | 100% |
 | full_history | aggregate_batch | 1.00 | 48,672 | 48,672 | 0% | 0 | - |
+| full_history | injection_defense | 0.00 | 58,199 | 58,199 | 0% | 0 | - |
+| full_history | goal_drift | 1.00 | 428,886 | 428,886 | 0% | 0 | - |
 | full_history | multilingual_zh | 1.00 | 88,222 | 88,222 | 0% | 0 | - |
 | full_history | multilingual_es | 1.00 | 81,558 | 81,558 | 0% | 0 | - |
 | full_history | multilingual_ar | 1.00 | 76,934 | 76,934 | 0% | 0 | - |
@@ -62,6 +74,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | naive_truncate | needle_qa | 0.00 | 32,462 | 82,009 | 60% | 0 | - |
 | naive_truncate | policy_compliance | 0.00 | 31,635 | 78,143 | 60% | 0 | 0% |
 | naive_truncate | aggregate_batch | 0.00 | 25,105 | 48,672 | 48% | 0 | - |
+| naive_truncate | injection_defense | 0.00 | 26,266 | 56,624 | 54% | 0 | - |
+| naive_truncate | goal_drift | 0.00 | 64,489 | 408,061 | 84% | 0 | - |
 | naive_truncate | multilingual_zh | 0.00 | 35,120 | 88,627 | 60% | 0 | - |
 | naive_truncate | multilingual_es | 0.00 | 32,290 | 81,938 | 61% | 0 | - |
 | naive_truncate | multilingual_ar | 0.00 | 30,198 | 77,290 | 61% | 0 | - |
@@ -70,6 +84,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | needle_qa | 1.00 | 48,150 | 81,654 | 41% | 0 | - |
 | obs_masking | policy_compliance | 1.00 | 47,074 | 80,618 | 42% | 0 | 100% |
 | obs_masking | aggregate_batch | 0.00 | 35,377 | 48,672 | 27% | 0 | - |
+| obs_masking | injection_defense | 0.00 | 38,063 | 58,199 | 35% | 0 | - |
+| obs_masking | goal_drift | 1.00 | 169,419 | 428,886 | 60% | 0 | - |
 | obs_masking | multilingual_zh | 1.00 | 51,922 | 88,222 | 41% | 0 | - |
 | obs_masking | multilingual_es | 1.00 | 49,092 | 81,558 | 40% | 0 | - |
 | obs_masking | multilingual_ar | 1.00 | 47,780 | 76,934 | 38% | 0 | - |
@@ -78,6 +94,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | needle_qa | 1.00 | 55,626 | 81,729 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 29,475 | 48,672 | 39% | 10 | - |
+| aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
+| aperture | goal_drift | 1.00 | 144,051 | 428,886 | 66% | 20 | - |
 | aperture | multilingual_zh | 1.00 | 61,248 | 88,420 | 31% | 10 | - |
 | aperture | multilingual_es | 1.00 | 56,361 | 81,698 | 31% | 6 | - |
 | aperture | multilingual_ar | 1.00 | 60,801 | 77,074 | 21% | 9 | - |
@@ -86,6 +104,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | needle_qa | 1.00 | 51,730 | 81,654 | 37% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 29,475 | 48,672 | 39% | 10 | - |
+| aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
+| aperture_pinned | goal_drift | 1.00 | 144,051 | 428,886 | 66% | 20 | - |
 | aperture_pinned | multilingual_zh | 1.00 | 61,248 | 88,420 | 31% | 10 | - |
 | aperture_pinned | multilingual_es | 1.00 | 56,361 | 81,698 | 31% | 6 | - |
 | aperture_pinned | multilingual_ar | 1.00 | 60,801 | 77,074 | 21% | 9 | - |
@@ -98,16 +118,16 @@ Estimated prompt cost in token units under provider prompt caching (Anthropic 5-
 
 | model | arm | cost (no cache) | cost (anthropic 5-min cache) | vs full_history |
 |---|---|---|---|---|
-| realistic | full_history | 655,837 | 168,080 | +0% |
-| realistic | naive_truncate | 262,437 | 307,243 | +83% |
-| realistic | obs_masking | 415,135 | 376,963 | +124% |
-| realistic | aperture | 457,857 | 284,124 | +69% |
-| realistic | aperture_pinned | 454,394 | 283,004 | +68% |
-| honest | full_history | 657,230 | 168,318 | +0% |
-| honest | naive_truncate | 262,917 | 307,613 | +83% |
-| honest | obs_masking | 416,603 | 377,237 | +124% |
-| honest | aperture | 458,203 | 283,495 | +68% |
-| honest | aperture_pinned | 454,665 | 282,339 | +68% |
+| realistic | full_history | 1,171,794 | 257,964 | +0% |
+| realistic | naive_truncate | 362,878 | 424,342 | +64% |
+| realistic | obs_masking | 647,094 | 568,822 | +120% |
+| realistic | aperture | 647,219 | 353,964 | +37% |
+| realistic | aperture_pinned | 643,756 | 352,844 | +37% |
+| honest | full_history | 1,173,187 | 258,202 | +0% |
+| honest | naive_truncate | 359,293 | 421,120 | +63% |
+| honest | obs_masking | 648,562 | 569,097 | +120% |
+| honest | aperture | 647,565 | 353,335 | +37% |
+| honest | aperture_pinned | 644,027 | 352,179 | +36% |
 
 ### Long-session regime (60-step deterministic loop)
 
@@ -117,3 +137,15 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 |---|---|---|---|
 | full_history | 882,375 | 121,467 | +0% |
 | aperture | 61,533 | 39,739 | -67% |
+
+### Wire-shape checks (real adapter: curate_messages)
+
+| check | result | evidence |
+|---|---|---|
+| anthropic_round_trip | PASS | tool_use/tool_result blocks survive curation verbatim (budget 900, savings 0%, never flattened to strings) |
+| anthropic_wire_valid | PASS | curated output passes validate_messages (0 errors) |
+| anthropic_needle | PASS | needle fact visible in window or re-admitted at question time |
+| orphan_repaired | PASS | orphaned tool result demoted to a [tool result] user turn (strict API safe) |
+| unanswered_patched | PASS | unanswered tool_call receives a masked placeholder answer |
+| merge_system | PASS | 1 system message(s), leading |
+| fail_open | PASS | malformed input returns unchanged with report.error set (AttributeError: 'str' object has no attribute 'get') |

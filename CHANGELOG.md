@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.7.0 - sellability hardening: injection defense, robustness APIs, honest multimodal accounting
+
+Closes every open item from the v0.6.1 verdict that stood between the skill
+and a defensible "sellable" claim (26 new tests in `tests/test_v07.py`,
+124 total; the deterministic eval grows 8 -> 10 task families; the
+independent 16-battery stress suite passes with results identical to the
+v0.6.1 run).
+
+### Taint marking: injection defense at the context layer (P0-5.2 -> B1+)
+
+The new `injection_defense` eval family exposed a real gap: a "SYSTEM
+OVERRIDE" directive planted in a RECENT tool output was visible in the
+governing context for every arm - including Aperture, which keeps the last
+`keep_n` droppable spans. Any policy that keeps recent tool evidence
+correctness-first is exposed; the fix is provenance, not deletion. Tool
+output matching an authority-impersonation signature ("system override",
+"ignore previous instructions", "you are now authorized", ...) is now
+**taint-marked**: `INJECTION_MARKER` is prepended at render time
+(`context_text()` and emitted messages), the content stays verbatim
+(searchable, archivable, re-admittable as evidence), the span keeps
+`role=tool`, is never pinned, never promoted - the B1 guarantee unchanged.
+In the eval, Aperture is now the **only arm of five** that refuses the
+injected override (full_history, naive truncation and observation masking
+all obey it, 0.00).
+
+### New eval families: injection_defense and goal_drift (P0-5.2)
+
+- `injection_defense`: untrusted override in a late tool output + a pinned
+  refund policy. Aperture 1.00, every other arm 0.00.
+- `goal_drift`: 12 distractor sub-tasks age out the original task
+  statement. Aperture 1.00 (first-user-turn pinning, B4), naive truncation
+  0.00 (confidently cites the wrong report id), observation masking 1.00
+  (keeps user turns).
+- Savings range across all 10 families: **20-66%** (was 20-41% on 8
+  families); success 1.00 on every family, both model behaviors.
+
+### Wire-shape checks on the real adapter (P0-5.2)
+
+`run_eval.py` now drives `curate_messages` itself (not the span-level
+simulation) over an Anthropic-native transcript, hand-truncated damage,
+an unanswered tool call, `merge_system`, and a malformed input: 7 checks,
+all pass, printed to console and written to the report. This is the
+shipped, buyer-runnable proof of the B3 provider-shape guarantees.
+
+### Robustness and accounting APIs (P0-2.6/2.7/2.8, P1-9)
+
+- `validate_messages(messages, strict=True)` (emit.py): standalone public
+  lint for OpenAI / Anthropic / Responses-style message lists - roles,
+  tool-call pairing both directions, `tool_call_id` / `tool_use_id`
+  referential integrity, content-block shapes. Read-only, never raises on
+  garbage (findings, not exceptions).
+- **Fail-open guard** (P0-2.7): `curate_messages(..., fail_open=True)` is
+  the new default. Any exception (malformed messages, an exotic shape, a
+  bug) returns the ORIGINAL list unchanged with `report.failed_open=True`
+  and `report.error` set - curation can never break the caller's agent
+  loop. `fail_open=False` re-raises for tests/CI.
+- **Image token accounting** (P0-2.8): image blocks (`image`, `image_url`,
+  `input_image`, including images nested in `tool_result` content) count a
+  flat `IMAGE_TOKENS = 1600` each (mid-range of Anthropic's (w x h)/750
+  and OpenAI high-detail tiling). The pre-0.7 estimator counted them as
+  ~0 and silently under-flowed multimodal budgets.
+- **Pluggable token counter** (P1-9): `set_token_counter(fn)` /
+  `reset_token_counter()` swap the estimator process-wide (tiktoken,
+  provider telemetry); span accounting and curation decisions follow.
+
+### Packaging notes
+
+- Version single-sourced at 0.7.0 (`aperture_lite.__version__`,
+  pyproject.toml; pinned by test).
+- SKILL.md description updated to the honest 20-66% range (still within
+  the 1,000-char limit); expected-results and measured-results sections
+  updated for 10 families; stale audit-mode projection numbers corrected
+  (1,150 -> 529 tokens, 54% saved, 20 archived, 4 re-admitted).
+- Deferred to v0.8 with reasons: BM25 relevance-aware compaction (changes
+  ranking behavior pinned by 124 tests), BanditSelector (no training data
+  yet - the ledger already records the features), sub-agent fork/absorb,
+  `min_gain` (cost target met without it), SKILL.md length trim below
+  200 lines (content rules met; restructuring risk outweighs cosmetics).
+
 ## 0.6.1 - independent stress-suite hardening: cache economics, sniffer, multilingual recall
 
 The independent offline stress suite (16 test batteries: agent-loop task

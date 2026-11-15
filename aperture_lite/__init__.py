@@ -37,6 +37,7 @@ from aperture_lite.engine import (
     DroppedSpan,
     Guardrail,
     HeuristicSelector,
+    IMAGE_TOKENS,
     ProtectedClasses,
     Span,
     StepReport,
@@ -48,14 +49,16 @@ from aperture_lite.engine import (
     op_dedupe,
     op_elide,
     op_keep_recent,
+    reset_token_counter,
     salient_tokens,
+    set_token_counter,
     specific_references,
 )
-from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
+from aperture_lite.emit import has_orphan_tool_message, spans_to_messages, validate_messages
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"
 
 __all__ = [
     "__version__",
@@ -78,7 +81,11 @@ __all__ = [
     "curate_messages",
     "spans_to_messages",
     "has_orphan_tool_message",
+    "validate_messages",
     "estimate_tokens",
+    "set_token_counter",
+    "reset_token_counter",
+    "IMAGE_TOKENS",
     "looks_like_constraint",
     "salient_tokens",
     "missing_evidence",
