@@ -635,7 +635,6 @@ def _curate_messages_impl(
     # repeat. Span ids depend only on ingestion order, so replaying a
     # longer history reproduces the shorter replay byte-for-byte up to
     # the new messages (the stateless == stateful guarantee).
-
     report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
     rep = None
     for m in messages:
