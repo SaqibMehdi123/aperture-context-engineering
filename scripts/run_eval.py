@@ -1099,6 +1099,34 @@ def wire_shape_check() -> dict:
         f"malformed input returns unchanged with report.error set ({g_rep.error})",
     )
 
+    # 6. v0.8 Gemini-native (contents/parts): role "model" preserved (never
+    # emitted as "assistant"), functionCall/functionResponse pairs round-trip
+    # verbatim, plain turns re-emit as parts, needle survives, output lints.
+    gemini: list[dict[str, Any]] = [
+        {"role": "user", "parts": [{"text": "Inventory audit. The vault code is 55AA-2231."}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "scan", "args": {"scope": "vault"}}}]},
+        {"role": "user", "parts": [{"functionResponse": {"name": "scan", "response": {"items": make_filler(160, 0)}}}]},
+    ]
+    for i in range(6):
+        gemini.append({"role": "model", "parts": [{"text": f"Audit pass {i}: " + make_filler(180, i)}]})
+        gemini.append({"role": "user", "parts": [{"text": make_filler(220, i)}]})
+    gemini.append({"role": "user", "parts": [{"text": "What was the vault code? Answer with the exact value only."}]})
+    g_cur, g_rep = _cm(gemini, token_budget=1100)
+    g_flat = json.dumps(g_cur, ensure_ascii=False, sort_keys=True)
+    gemini_shape = all(
+        m.get("role") in ("user", "model", "system") and isinstance(m.get("parts"), list)
+        for m in g_cur
+    )
+    check(
+        "gemini_round_trip",
+        gemini_shape and '"functionCall"' in g_flat and "assistant" not in {m.get("role") for m in g_cur},
+        "contents/parts shape preserved: role model (never assistant), function pair verbatim "
+        f"(budget 1100, savings {g_rep.savings_frac:.0%})",
+    )
+    check("gemini_needle", "55AA-2231" in g_flat, "needle fact visible in window or re-admitted at question time")
+    v6 = validate_messages(g_cur)
+    check("gemini_wire_valid", v6["ok"], f"curated Gemini output passes validate_messages ({len(v6['errors'])} errors)")
+
     return out
 
 
