@@ -5,7 +5,9 @@
 A guardrailed context-curation runtime for any LLM agent loop that accumulates
 conversation or tool-output history: protected constraints, a searchable
 drop-archive, token-aware in-span elision, and automatic evidence re-admission -
-in six languages and four writing systems.
+in six languages, four writing systems, and the native wire shapes of most
+model providers (OpenAI, Anthropic, Gemini, Ollama, Cohere, Bedrock Converse,
+and every OpenAI-compatible endpoint).
 
 > [!IMPORTANT]
 > This repository is the home, proof, and issue tracker for the **Aperture skill**.
@@ -73,7 +75,7 @@ each language) - naive truncation fails all five, Aperture passes all five:
 | **Aperture** | **1.00, 30% saved** | **1.00, 31%** | **1.00, 21%** | **1.00, 20%** | **1.00, 20%** |
 
 The suite also asserts the curated message list is always API-valid: no orphaned
-tool messages, `tool_calls` / `tool_call_id` round-trip intact. 124 unit tests
+tool messages, `tool_calls` / `tool_call_id` round-trip intact. 152 unit tests
 back the runtime (`python -m pytest tests/ -q`).
 
 ### Independently stress-tested (v0.7.0)
@@ -105,7 +107,7 @@ git clone https://github.com/SaqibMehdi123/Aperture-Skill.git
 cd Aperture-Skill
 python scripts/run_demo.py        # narrative demo: naive fails, aperture passes
 python scripts/run_eval.py        # full proof suite (deterministic, seconds)
-python -m pytest tests/ -q        # 124 unit tests
+python -m pytest tests/ -q        # 152 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
@@ -135,13 +137,17 @@ troubleshooting): [SKILL.md](SKILL.md). Design mapping:
   observable
 - **Mode 3 - advisory audit:** lint an existing transcript and see what the
   policy would save before you change a line of code
-- 124 unit tests, the deterministic eval suite (10 task families, 6 languages,
-  7 wire-shape checks on the real adapter), a
+- 152 unit tests, the deterministic eval suite (10 task families, 6 languages,
+  10 wire-shape checks on the real adapter), a
   realistic sample transcript, and integration patterns for agent frameworks
 - v0.7 hardening: `validate_messages()` transcript lint, fail-open guard
   (`curate_messages` never breaks your loop), flat image-token accounting
   (`IMAGE_TOKENS`), pluggable token counter (`set_token_counter`), and
   injection-signature taint marking on tool output
+- v0.8 model coverage: Gemini-native `contents/parts` (role `model`,
+  functionCall/functionResponse pairs, inlineData images), Ollama id-less
+  tool_calls, Cohere v2, and Bedrock Converse - same guarantees, same
+  savings, output in the SAME provider shape you sent in
 
 ## Multilingual coverage
 
@@ -160,6 +166,27 @@ Aperture measures - not assumes - its behavior in each script:
 
 Each of these has a dedicated eval family and regression tests
 ([tests/test_v05.py](tests/test_v05.py)).
+
+## Works with most AI models
+
+`curate_messages` detects the wire shape by form, curates under your token
+budget, and returns the list in the SAME provider shape it received:
+
+| Provider | Native shape | How |
+|---|---|---|
+| OpenAI (GPT), Azure OpenAI | Chat Completions + Responses API | tool_calls pairing both directions, content parts, `role:"function"` |
+| Anthropic (Claude) | Messages `tool_use`/`tool_result` blocks | verbatim round-trip; `merge_system=True` for the single-system shape |
+| Google (Gemini) | `contents`/`parts`, role `model`, function pairs | plain turns curatable; function pairs pinned verbatim; images counted |
+| Ollama (local) | id-less `tool_calls`, dict arguments | round-trip; tool results as `[tool result]` user turns (valid everywhere) |
+| Cohere v2 | typed content lists | round-trip + lint |
+| AWS Bedrock Converse | `toolUse`/`toolResult` blocks | round-trip via the generic structured path |
+| Mistral, DeepSeek, xAI, Groq, Together, Fireworks, vLLM, SGLang, llama.cpp, LM Studio, OpenRouter, Cerebras, Perplexity, Z.ai GLM, Qwen, Kimi, MiniMax, Yi... | OpenAI-compatible | Pattern 1 in [references/integration.md](references/integration.md) |
+
+Before v0.8 a Gemini-native transcript was silently mangled (every turn
+became an empty user message). Now: 28 provider-shape regression tests, 10
+buyer-runnable wire-shape checks in the eval, and a provider-aware
+`validate_messages()` lint. Full matrix:
+[references/integration.md](references/integration.md).
 
 ## Security posture
 
