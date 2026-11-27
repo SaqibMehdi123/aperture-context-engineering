@@ -62,6 +62,30 @@ _ARCHIVED_TOOL_ANSWER = (
 )
 
 
+def _sys_text(content: Any) -> str:
+    """System-message content as text: plain strings pass through;
+    Anthropic content blocks and Gemini parts lists are text-extracted
+    (never stringified wholesale - v0.8)."""
+    if isinstance(content, str):
+        return content
+    if content is None:
+        return ""
+    if isinstance(content, dict) and isinstance(content.get("parts"), list):
+        return _sys_text(content["parts"])
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict):
+                if isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+                else:
+                    parts.append(json.dumps(block, ensure_ascii=False, sort_keys=True, default=str))
+            elif isinstance(block, str):
+                parts.append(block)
+        return "\n".join(p for p in parts if p)
+    return str(content)
+
+
 def _message_for(span) -> dict[str, Any]:
     # B3: provider-native payloads round-trip verbatim (ids, roles, order,
     # and block structure preserved; oversized tool_result content was
@@ -71,9 +95,34 @@ def _message_for(span) -> dict[str, Any]:
         try:
             data = json.loads(raw)
             if isinstance(data, dict):
+                # v0.8 Gemini taint render: the injection marker rides as a
+                # SIBLING text part so the functionResponse payload stays
+                # verbatim while its provenance is visible to the model.
+                if (
+                    span.meta.get("provider_native") == "gemini"
+                    and span.meta.get("injection_guard")
+                    and isinstance(data.get("parts"), list)
+                ):
+                    data = dict(data)
+                    data["parts"] = [{"text": INJECTION_MARKER}] + list(data["parts"])
                 return dict(data)
         except (ValueError, TypeError):
             pass
+    # v0.8 Gemini reconstruction: plain text-only turns (no raw_msg) re-emit
+    # as generateContent items (role model/user + parts) so the curated
+    # list stays valid Gemini input AND elision/dedupe edits to span.content
+    # stay effective (a raw round-trip would silently undo them).
+    if span.meta.get("provider_native") == "gemini":
+        if span.span_class == SPAN_ASSISTANT:
+            role = "model"
+        elif span.span_class == SPAN_SYSTEM:
+            role = "system"
+        else:
+            role = "user"
+        text = span.content
+        if span.span_class == SPAN_TOOL_RESULT and span.meta.get("injection_guard"):
+            text = f"{INJECTION_MARKER}\n{text}"
+        return {"role": role, "parts": [{"text": text}]}
     msg: dict[str, Any] = {"role": ROLE_MAP.get(span.span_class, "user"), "content": span.content}
     if span.span_class == SPAN_TOOL_RESULT and span.meta.get("injection_guard"):
         # taint mark (B1 companion): provenance prefix, content verbatim
@@ -112,7 +161,9 @@ def spans_to_messages(
         rest: list[dict[str, Any]] = []
         for m in messages:
             if m.get("role") == "system":
-                head_parts.append(str(m.get("content", "")))
+                head_parts.append(
+                    _sys_text(m["content"] if "content" in m else m.get("parts"))
+                )
             else:
                 rest.append(m)
         messages = ([{"role": "system", "content": "\n\n".join(p for p in head_parts if p)}]
@@ -207,6 +258,24 @@ _VALID_ROLES = {"system", "developer", "user", "assistant", "tool", "function"}
 _VALID_ITEM_TYPES = {"function_call", "function_call_output", "message", "reasoning"}
 _VALID_BLOCK_TYPES = {"text", "image", "image_url", "input_image", "tool_use", "tool_result", "thinking", "document", "input_text", "input_json"}
 
+# v0.8: Gemini-native (contents/parts) items and Ollama-native id-less
+# tool_calls are RECOGNIZED so the lint describes valid provider shapes
+# instead of crying wolf on them.
+_VALID_GEMINI_ROLES = {"user", "model", "system"}
+_VALID_GEMINI_PART_KEYS = {
+    "text",
+    "thought",
+    "thoughtSignature",
+    "functionCall",
+    "functionResponse",
+    "inlineData",
+    "fileData",
+    "executableCode",
+    "codeExecutionResult",
+    "videoMetadata",
+    "blob",
+}
+
 
 def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
     """Validate an OpenAI / Anthropic / Responses-style message list.
@@ -246,6 +315,21 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
 
     open_calls: dict[str, int] = {}  # tool_call id -> index of the assistant msg
     open_tool_uses: dict[str, int] = {}  # anthropic tool_use id -> index
+    open_fn_calls: dict[str, int] = {}  # gemini functionCall name -> index
+    # v0.8: Ollama-style lists carry assistant tool_calls WITHOUT ids (and
+    # dict arguments); their tool answers are paired positionally. Detect
+    # that shape up front so its valid messages lint as warnings, not errors.
+    ollama_style = any(
+        isinstance(m, dict)
+        and m.get("role") == "assistant"
+        and isinstance(m.get("tool_calls"), list)
+        and any(
+            isinstance(c, dict) and not c.get("id") and isinstance(c.get("function"), dict)
+            for c in m["tool_calls"]
+        )
+        for m in messages
+        if isinstance(m, dict)
+    )
     n = 0
     for i, m in enumerate(messages):
         if not isinstance(m, dict):
@@ -254,10 +338,57 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
         n += 1
         role = m.get("role")
         mtype = m.get("type")
+
+        # -- Gemini-native items (contents/parts) -------------------------
+        if "parts" in m and "content" not in m:
+            if m.get("role") not in _VALID_GEMINI_ROLES:
+                findings_e.append(
+                    {"index": i, "code": "gemini_bad_role", "detail": f"Gemini parts item with role {role!r} (expected user/model/system)"}
+                )
+            parts = m.get("parts")
+            if not isinstance(parts, list):
+                findings_e.append({"index": i, "code": "bad_parts", "detail": "parts must be a list"})
+                continue
+            for part in parts:
+                if not isinstance(part, dict):
+                    findings_w.append({"index": i, "code": "odd_part", "detail": f"part is {type(part).__name__}"})
+                    continue
+                keys = set(part.keys()) - {"thought"}
+                if not keys:
+                    findings_w.append({"index": i, "code": "empty_part", "detail": "part carries no recognized key"})
+                    continue
+                if not (keys & _VALID_GEMINI_PART_KEYS):
+                    findings_w.append(
+                        {"index": i, "code": "unknown_part", "detail": f"part keys {sorted(keys)} not in the known Gemini set (may still be valid for your API version)"}
+                    )
+                if "functionCall" in part:
+                    fc = part["functionCall"]
+                    if isinstance(fc, dict) and fc.get("name"):
+                        open_fn_calls[fc["name"]] = i
+                    else:
+                        findings_e.append({"index": i, "code": "bad_function_call", "detail": "functionCall without a name"})
+                if "functionResponse" in part:
+                    fr = part["functionResponse"]
+                    fname = fr.get("name") if isinstance(fr, dict) else None
+                    if not fname:
+                        findings_e.append({"index": i, "code": "function_response_missing_name", "detail": "functionResponse without a name"})
+                    elif fname not in open_fn_calls:
+                        findings_e.append(
+                            {"index": i, "code": "orphan_function_response", "detail": f"functionResponse {fname!r} answers unknown/removed functionCall"}
+                        )
+                    else:
+                        open_fn_calls.pop(fname)
+            continue
+
         if mtype in _VALID_ITEM_TYPES:  # Responses-API item: shape is opaque here
             continue
         if role not in _VALID_ROLES:
-            findings_e.append({"index": i, "code": "bad_role", "detail": f"unrecognized role {role!r}"})
+            hint = (
+                f" (Gemini-native turns use role 'model' with 'parts', not 'content')"
+                if role == "model"
+                else ""
+            )
+            findings_e.append({"index": i, "code": "bad_role", "detail": f"unrecognized role {role!r}{hint}"})
             continue
 
         # -- tool-call bookkeeping (OpenAI shape) -------------------------
@@ -267,13 +398,23 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
                 findings_e.append({"index": i, "code": "bad_tool_calls", "detail": "tool_calls must be a list"})
             else:
                 for call in calls:
-                    if not isinstance(call, dict) or not call.get("id") or not isinstance(call.get("function"), dict):
-                        findings_e.append({"index": i, "code": "bad_tool_call", "detail": f"tool_call missing id/function: {call!r}"[:120]})
+                    if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+                        findings_e.append({"index": i, "code": "bad_tool_call", "detail": f"tool_call missing function: {call!r}"[:120]})
+                        continue
+                    if not call.get("id"):
+                        # v0.8: Ollama-style id-less call (dict arguments ok)
+                        findings_w.append(
+                            {"index": i, "code": "idless_tool_call", "detail": "tool_call without id (Ollama-style; pairing is positional and not checkable by id)"}
+                        )
                         continue
                     open_calls[call["id"]] = i
         if role == "tool":
             cid = m.get("tool_call_id")
-            if not cid:
+            if not cid and ollama_style:
+                findings_w.append(
+                    {"index": i, "code": "tool_missing_call_id_ollama", "detail": "tool message without tool_call_id (Ollama-style; positional pairing)"}
+                )
+            elif not cid:
                 findings_e.append({"index": i, "code": "tool_missing_call_id", "detail": "tool message without tool_call_id"})
             elif cid not in open_calls:
                 findings_e.append({"index": i, "code": "orphan_tool_result", "detail": f"tool result answers unknown/removed call {cid!r}"})
@@ -308,12 +449,16 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
         findings_w.append({"index": idx, "code": "unanswered_tool_call", "detail": f"assistant tool_call {cid!r} has no tool answer (fine mid-stream; strict endpoints reject it as a final payload)"})
     for tuid, idx in open_tool_uses.items():
         findings_w.append({"index": idx, "code": "unanswered_tool_use", "detail": f"anthropic tool_use {tuid!r} has no tool_result"})
+    for fname, idx in open_fn_calls.items():
+        findings_w.append({"index": idx, "code": "unanswered_function_call", "detail": f"Gemini functionCall {fname!r} has no functionResponse"})
     if strict:
         # mid-list unanswered calls make the FINAL payload invalid
         for cid, idx in open_calls.items():
             findings_e.append({"index": idx, "code": "unanswered_tool_call_strict", "detail": f"tool_call {cid!r} unanswered (strict mode)"})
         for tuid, idx in open_tool_uses.items():
             findings_e.append({"index": idx, "code": "unanswered_tool_use_strict", "detail": f"tool_use {tuid!r} unanswered (strict mode)"})
+        for fname, idx in open_fn_calls.items():
+            findings_e.append({"index": idx, "code": "unanswered_function_call_strict", "detail": f"Gemini functionCall {fname!r} unanswered (strict mode)"})
 
     return {
         "ok": not findings_e,

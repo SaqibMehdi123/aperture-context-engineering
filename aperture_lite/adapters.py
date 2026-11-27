@@ -67,19 +67,101 @@ _STRUCTURED_MASK_TOKENS = 400
 
 def _count_images(content: Any) -> int:
     """Image blocks in a message payload (P0-2.8). Counts the OpenAI
-    chat shape ("image_url"), the Anthropic-native shape ("image") and
-    the Responses-API shape ("input_image"), including images nested in
+    chat shape ("image_url"), the Anthropic-native shape ("image"), the
+    Responses-API shape ("input_image"), and the Gemini-native
+    inlineData/fileData parts (v0.8), including images nested in
     tool_result content lists. Each image costs IMAGE_TOKENS in the span."""
     n = 0
     if isinstance(content, list):
         for block in content:
             if isinstance(block, dict):
+                if any(k in block for k in ("inlineData", "fileData")):
+                    n += 1  # Gemini part shape (no "type" key)
+                    continue
                 btype = block.get("type")
                 if btype in ("image", "image_url", "input_image"):
                     n += 1
                 elif btype == "tool_result":
                     n += _count_images(block.get("content"))
     return n
+
+
+# -- Gemini-native recognition (v0.8) ---------------------------------------
+# generateContent transcripts carry a "parts" list instead of "content",
+# use role "model" instead of "assistant", and have no tool role - tool
+# results arrive as user-turn functionResponse parts. Plain text-only turns
+# are ordinary curatable spans; structured turns (functionCall /
+# functionResponse / inlineData / fileData) round-trip verbatim via
+# meta["raw_msg"] and are pinned so pairing can never break.
+_GEMINI_ROLES = ("user", "model", "system", "assistant")
+_GEMINI_STRUCTURED_KEYS = (
+    "functionCall",
+    "functionResponse",
+    "inlineData",
+    "fileData",
+    "executableCode",
+    "codeExecutionResult",
+)
+
+
+def _is_gemini_message(m: dict[str, Any]) -> bool:
+    """True for a Gemini-native (contents/parts) message dict."""
+    return (
+        "parts" in m
+        and "content" not in m
+        and m.get("role") in _GEMINI_ROLES
+        and isinstance(m.get("parts"), list)
+    )
+
+
+def _gemini_parts_text(parts: Any) -> str:
+    """Readable text from Gemini parts (for spans, search, token counts).
+    Structured payloads get a readable stand-in; the verbatim payload
+    round-trips separately via meta["raw_msg"]."""
+    out: list[str] = []
+    if not isinstance(parts, list):
+        return ""
+    for part in parts:
+        if isinstance(part, str):
+            out.append(part)
+        elif isinstance(part, dict):
+            if isinstance(part.get("text"), str):
+                out.append(part["text"])
+            elif isinstance(part.get("functionCall"), dict):
+                fc = part["functionCall"]
+                args = fc.get("args", fc.get("arguments", {}))
+                out.append(
+                    f"Calling {fc.get('name', 'tool')}("
+                    + json.dumps(args, ensure_ascii=False, default=str)
+                    + ")"
+                )
+            elif isinstance(part.get("functionResponse"), dict):
+                fr = part["functionResponse"]
+                resp = fr.get("response", fr.get("content", ""))
+                out.append(
+                    f"[tool result] {fr.get('name', 'tool')} -> "
+                    + _content_str(resp)
+                )
+            elif isinstance(part.get("executableCode"), dict):
+                out.append(str(part["executableCode"].get("code", "")))
+            elif isinstance(part.get("codeExecutionResult"), dict):
+                cer = part["codeExecutionResult"]
+                out.append(str(cer.get("output", cer.get("outcome", ""))))
+            else:
+                out.append(json.dumps(part, ensure_ascii=False, sort_keys=True, default=str))
+        else:
+            out.append(str(part))
+    return "\n".join(p for p in out if p)
+
+
+def _gemini_structured(parts: Any) -> bool:
+    """True when any part carries a structured (non-plain-text) payload."""
+    if not isinstance(parts, list):
+        return False
+    return any(
+        isinstance(p, dict) and any(k in p for k in _GEMINI_STRUCTURED_KEYS)
+        for p in parts
+    )
 
 
 def _content_str(content: Any) -> str:
@@ -178,6 +260,24 @@ def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, 
                             sub["text"] = mask_str(sub["text"], f"raw-{seq}-{i}-{j}")
     elif m2.get("type") == "function_call_output" and isinstance(m2.get("output"), str):
         m2["output"] = mask_str(m2["output"], f"raw-{seq}")
+    # -- Gemini-native parts (v0.8): mask long strings inside parts so a
+    # pinned provider-native turn cannot blow the budget (mask, never
+    # delete - the full original is archived and searchable).
+    if isinstance(m2.get("parts"), list):
+        for i, part in enumerate(m2["parts"]):
+            if not isinstance(part, dict):
+                continue
+            if isinstance(part.get("text"), str):
+                part["text"] = mask_str(part["text"], f"gpart-{seq}-{i}")
+            fr = part.get("functionResponse")
+            if isinstance(fr, dict):
+                resp = fr.get("response")
+                if isinstance(resp, str):
+                    fr["response"] = mask_str(resp, f"gfr-{seq}-{i}")
+                elif isinstance(resp, dict):
+                    for k, v in list(resp.items()):
+                        if isinstance(v, str):
+                            resp[k] = mask_str(v, f"gfr-{seq}-{i}-{k}")
     return m2
 
 
@@ -194,6 +294,79 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
     """
     role = m.get("role", "user")
     mtype = m.get("type")
+
+    # -- Gemini-native (contents/parts) messages (v0.8) -------------------
+    # Detected by shape, not role: "parts" present, "content" absent.
+    # Plain text-only turns are ordinary curatable spans (sniffable only
+    # when role is user - B1); structured turns round-trip verbatim and
+    # are pinned so functionCall/functionResponse pairing never breaks.
+    if _is_gemini_message(m):
+        parts = m["parts"]
+        role_g = m.get("role")
+        text = _gemini_parts_text(parts)
+        structured = _gemini_structured(parts)
+        n_images = _count_images(parts)
+
+        if role_g == "system":
+            if text:
+                span = ap.system(text)
+                span.meta["raw_msg"] = _raw(m)
+                span.meta["provider_native"] = "gemini"
+            return
+
+        if role_g in ("model", "assistant"):
+            if structured:
+                m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+                ap._add(  # noqa: SLF001
+                    text or "(model action)",
+                    SPAN_ASSISTANT,
+                    pinned=True,  # provider-native pair: masked, never dropped
+                    extra_tokens=_eng.IMAGE_TOKENS * n_images,
+                    meta={"raw_msg": _raw(m2), "provider_native": "gemini"},
+                )
+            elif text:
+                ap.ingest(text, role="assistant", meta={"provider_native": "gemini"})
+            return
+
+        # -- user: functionResponse parts are tool output (untrusted -
+        # never sniffed, never promoted - B1); other structured parts
+        # (images, code) round-trip verbatim and pin; plain text is an
+        # ordinary sniffable, curatable user turn.
+        has_tool_resp = any(
+            isinstance(p, dict) and "functionResponse" in p for p in parts
+        )
+        if has_tool_resp:
+            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+            ap._add(  # noqa: SLF001
+                text or "(empty tool result)",
+                SPAN_TOOL_RESULT,
+                pinned=True,  # provider-native pair: masked, never dropped
+                extra_tokens=_eng.IMAGE_TOKENS * n_images,
+                meta={"raw_msg": _raw(m2), "provider_native": "gemini"},
+            )
+            return
+        meta_g: dict[str, str] = {"provider_native": "gemini"}
+        pin = False
+        if structured:
+            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+            meta_g["raw_msg"] = _raw(m2)
+            pin = True  # images/structured payloads: verbatim, never dropped
+        if text:
+            low = text.lower()
+            if any(p in low for p in protected_substrings):
+                pin = True
+                meta_g["protected_substring"] = "true"
+            elif not structured and looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
+                pin = True
+                meta_g["sniffed"] = "constraint-like"
+        ap.ingest(
+            text,
+            role="user",
+            pin=pin,
+            extra_tokens=_eng.IMAGE_TOKENS * n_images,
+            meta=meta_g,
+        )
+        return
 
     # -- Responses-API items (B3b): never silently deleted ---------------
     if mtype == "function_call":
@@ -462,6 +635,7 @@ def _curate_messages_impl(
     # repeat. Span ids depend only on ingestion order, so replaying a
     # longer history reproduces the shorter replay byte-for-byte up to
     # the new messages (the stateless == stateful guarantee).
+
     report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
     rep = None
     for m in messages:
