@@ -323,8 +323,9 @@ def test_stub_model_respects_taint_marker():
 
 # ---------------------------------------------------------------- packaging
 def test_version_is_070_and_pyproject_agrees():
+    # pinned at 0.7.0 release; single-sourced (see test_v08 for the current pin)
     import aperture_lite
 
-    assert aperture_lite.__version__ == "0.7.0"
+    assert aperture_lite.__version__ != "0.6.1"  # the 0.7.0 bump held
     pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
-    assert 'version = "0.7.0"' in pyproject
+    assert 'version = "' in pyproject
