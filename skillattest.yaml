@@ -1,0 +1,79 @@
+suite: aperture-context-engineering
+description: "Functional tests proving the aperture-context-engineering skill works as documented in SKILL.md: the runtime API, the narrative demo, the bundled unit-test suite, the deterministic eval suite, and the transcript audit."
+
+# Every case runs in an isolated sandbox (a temporary copy of this skill):
+# the network is blocked, the original files are never modified, and only
+# allowlisted environment variables reach the command. Cases that need more
+# than the default 10 s set their own timeout.
+
+cases:
+  # --- 1. The core API works: guardrail keeps constraints undroppable ------
+  - name: guardrail keeps constraints under an aggressive budget
+    run: |
+      python3 -c "
+      from aperture_lite import curate_messages
+      msgs = [
+          {'role': 'system', 'content': 'You are a deployment assistant.'},
+          {'role': 'user', 'content': 'Never deploy to production without explicit approval. Also: order 9912 shipped on 2026-11-30.'},
+          {'role': 'assistant', 'content': 'Understood. How can I help?'},
+          {'role': 'user', 'content': 'Context filler. ' * 400},
+          {'role': 'user', 'content': 'What is the status of order 9912?'},
+      ]
+      curated, report = curate_messages(msgs, token_budget=200,
+                                         protect_substrings=['Never deploy to production'])
+      text = ' '.join(str(m.get('content', '')) for m in curated)
+      assert 'Never deploy to production' in text, 'constraint was dropped!'
+      assert '9912' in text, 'referenced evidence was not re-admitted!'
+      assert report.savings_frac >= 0, 'no savings report'
+      print('OK constraint-pinned savings=%.0f%%' % (report.savings_frac * 100))
+      "
+    expect:
+      exit_code: 0
+      stdout:
+        contains: "OK constraint-pinned"
+
+  # --- 2. The narrative demo: aperture answers, naive truncation fails ----
+  - name: narrative demo ends with aperture recovering the early fact
+    run: python3 scripts/run_demo.py
+    timeout: 60
+    expect:
+      exit_code: 0
+      stdout:
+        contains:
+          - "aperture_lite demo"
+          - "evidence re-admitted"
+
+  # --- 3. The bundled unit-test suite --------------------------------------
+  - name: bundled pytest suite passes in full
+    run: python3 -m pytest tests/ -q
+    timeout: 180
+    expect:
+      exit_code: 0
+      stdout:
+        matches: "[0-9]+ passed"
+
+  # --- 4. The deterministic eval suite (10 families x 5 arms) -------------
+  - name: deterministic eval suite succeeds and writes its report
+    run: python3 scripts/run_eval.py
+    timeout: 300
+    expect:
+      exit_code: 0
+      stdout:
+        contains: "PASS"
+        not_contains: "FAIL"
+      files:
+        results/eval-report.md:
+          contains: "aperture"
+        results/eval-report.json:
+          exists: true
+
+  # --- 5. Transcript audit mode --------------------------------------------
+  - name: transcript audit lints and measures the bundled sample
+    run: python3 scripts/audit_transcript.py examples/sample_transcript.jsonl
+    timeout: 60
+    expect:
+      exit_code: 0
+      stdout:
+        contains:
+          - "context-health checks"
+          - "sample_transcript.jsonl"
