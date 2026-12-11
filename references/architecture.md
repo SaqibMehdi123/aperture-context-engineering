@@ -103,6 +103,23 @@ all are fixed, tested (tests/test_v04.py), and covered by the eval:
 v0.4's English and Chinese eval cells reproduce exactly under v0.5
 (verified cell-by-cell); all 47 v0.4 tests still pass (58 total now).
 
+## v0.9: architecture review (what was wrong, and the fix)
+
+| Wrong assumption / defect | Consequence | Fix |
+| --- | --- | --- |
+| "Provider-native pairs must be pinned to keep pairing valid" | Anthropic, Responses, Gemini and Bedrock agent loops got 0% savings and grew past any budget (the eval's Anthropic wire check passed at 0%) | Native tool results are curatable and CLEARED in place (`cleared_raw`: same ids, placeholder payload, full output archived) - the client-side analog of Anthropic's `clear_tool_uses`. Only call turns stay pinned; their oversized inputs are masked |
+| "Structured content is native, so pin it" | any OpenAI content-part or Anthropic text-block user turn was pinned forever | plain content-part turns are ordinary curatable spans (raw round-trip kept) |
+| Re-admission = append a fresh span | evidence landed AFTER the question; metadata replaced wholesale stripped the injection taint; orphaned tool evidence was demoted to a bare `user` turn - an injection escalation | meta merged (taint survives); evidence inserted before the pending question (or appended if that would break the cached prefix); rendered inside a provenance envelope |
+| Summaries are system context | a summary of untrusted tool output rendered as `system`, appended after the question | summaries render as enveloped `user` reference data, in the position of their sources, taint-checked |
+| Oldest-first shedding is pairing-neutral | assistant `tool_calls` turns aged out before their results, demoting tool output into user turns in normal operation | `_close_tool_pairs`: a call leaves with its answers, or not at all |
+| Signature taint ~= injection defense | paraphrased injections pass; the eval family is circular (its stub obeys anything unmarked) | honest docs + `taint_all_tool_output` (spotlighting) + `references/security-model.md` + a `LIMIT` row in the eval |
+| Persisting the archive rows is enough | after `from_json` the archive held every row but search returned nothing (index never rebuilt); probes and cost log were lost; `hash()` digests differ across processes | `SpanArchive.restore()` re-indexes; state_version 2 persists probes, cost log, prefix and sha1 digests (v1 still loads) |
+| Span ids identify the cached prefix | in-place elisions kept the id, so the cache metric called them cache hits | prefix compared on (id, content digest) |
+| Stateless replay is cheap enough | `curate_messages` replays the whole history every call: O(n^2) per session | `MessageCurator`: same deterministic replay, kept between calls; byte-identical output, O(new) per call |
+| `threshold` tunes compaction | it never did below 0.72, and the adapter default (0.5) blocked `compact_high < 0.5`; two v0.6 regression tests passed only because compaction never ran | `threshold=None` by default; tests rewritten so dedupe demonstrably runs |
+| Span text = what is sent | masked native payloads were counted at their unmasked size, forcing needless compaction | spans count the masked wire payload |
+| `merge_system=True` yields an Anthropic payload | Anthropic rejects `role: "system"` in `messages` | `split_system()` |
+
 ## Deliberate simplifications (and what the full runtime adds)
 
 | Simplified here | Full Aperture runtime | Why it is safe to simplify in the skill |
@@ -112,7 +129,7 @@ v0.4's English and Chinese eval cells reproduce exactly under v0.5
 | Summarization only via optional hook | LLM summarization operator (quantized 7-8B) | Summarization is lossy by definition; the archive + re-admission path keeps content lossless. The `summarizer_fn` hook accepts any LLM when a deployment wants it |
 | Synchronous curation | Async scheduler overlapping tool execution (AG6) | The operators are O(window) set/dict work; latency is negligible at skill scale |
 | No typed context contracts | ContextContract for sub-agent handoffs (AG5) | Single-session scope; contracts layer on top of the same Window model |
-| Char/token-estimate accounting + host telemetry | LiteLLM telemetry everywhere | `estimate_tokens` is deterministic and script-aware (tests/replay stability); the SKILL.md calibration note covers the ~1.3-1.5x gap vs real tokenizers on word-heavy ASCII |
+| Char/token-estimate accounting + host telemetry | LiteLLM telemetry everywhere | `estimate_tokens` is deterministic and script-aware (tests/replay stability); `calibrate_token_counter()` fits it to provider telemetry, `set_token_counter()` swaps in an exact tokenizer |
 
 ## Trace event schema (JSONL)
 
@@ -133,6 +150,9 @@ v0.4's English and Chinese eval cells reproduce exactly under v0.5
  "over_budget": false,
  "ts": "2026-11-11T18:22:33.123"}
 ```
+
+Since v0.9 the `cache.prefix_stable` flag compares span content digests,
+so in-place elisions and native-result clearings count as cache breaks.
 
 Other event kinds: `re_admission` (restored evidence), `probe_alert`
 (protected content missing), `budget_alert` (window exceeds budget after

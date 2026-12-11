@@ -219,7 +219,6 @@ class SpanArchive:
                 for r in self._spans.get(session_id, [])
                 if r.span_id == span.span_id and r.reason == reason
             )
-        self._keys.add(key)
         rec = ArchivedSpan(
             span_id=span.span_id,
             session_id=session_id,
@@ -228,11 +227,28 @@ class SpanArchive:
             reason=reason,
             dropped_at_step=step,
         )
-        rows = self._spans.setdefault(session_id, [])
+        return self.restore(rec)
+
+    def restore(self, rec: ArchivedSpan) -> ArchivedSpan:
+        """Append an existing ArchivedSpan row AND index it (v0.9).
+
+        Used by `put()` and by checkpoint restore (`Curator.from_state`).
+        Rows restored by appending to the private lists directly were
+        invisible to search - the inverted index and document frequencies
+        were never rebuilt. Idempotent per (session, span_id, reason)."""
+        key = (rec.session_id, rec.span_id, rec.reason)
+        if key in self._keys:
+            return next(
+                r
+                for r in self._spans.get(rec.session_id, [])
+                if r.span_id == rec.span_id and r.reason == rec.reason
+            )
+        self._keys.add(key)
+        rows = self._spans.setdefault(rec.session_id, [])
         idx = len(rows)
         rows.append(rec)
-        df = self._df.setdefault(session_id, {})
-        postings = self._postings.setdefault(session_id, {})
+        df = self._df.setdefault(rec.session_id, {})
+        postings = self._postings.setdefault(rec.session_id, {})
         for t in rec.tokens:
             df[t] = df.get(t, 0) + 1
             postings.setdefault(t, []).append(idx)

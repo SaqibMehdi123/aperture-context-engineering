@@ -11,7 +11,8 @@ the window immediately before each model call.
 - Pattern 3: tool-calling loops with function results
 - Pattern 4: LangGraph-style state graphs
 - Pattern 5: multi-agent / subagent handoffs
-- Pattern 6: Anthropic-native Messages API
+- Pattern 6: Anthropic-native Messages API (and when to use the provider's own context editing)
+- Pattern 7: Gemini, Responses API, Bedrock Converse
 - Setting the budget: allocation guidance
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
@@ -22,24 +23,28 @@ the window immediately before each model call.
 If your loop looks like `messages.append(...); client.chat.completions.create(messages=...)`:
 
 ```python
-from aperture_lite import curate_messages
+from aperture_lite import MessageCurator
+
+mc = MessageCurator(                       # one per conversation
+    token_budget=24_000,
+    protect_substrings=["SLA", "refund policy"],
+    taint_all_tool_output=True,
+)
 
 def call_model(messages):
-    curated, report = curate_messages(
-        messages,
-        token_budget=8000,
-        protect_substrings=["SLA", "policy", "never deploy"],
-        merge_system=True,   # one leading system message (see Pattern 6)
-    )
+    curated, report = mc.curate(messages)  # before EVERY call
     return client.chat.completions.create(
         model=MODEL, messages=curated
     ).choices[0].message.content, report
 ```
 
 Notes:
-- `curate_messages` is stateless - call it before EVERY model call on the
-  growing list. It re-archives and re-admits from scratch each time, which
-  keeps it safe even when the surrounding framework mutates the list.
+- `MessageCurator` keeps replay state between calls and ingests only the
+  messages appended since the last call - O(new messages) per call. Its
+  output is byte-identical to the stateless `curate_messages(messages,
+  ...)`, which replays the whole history every call (O(history) per call,
+  quadratic over a session). If the caller edits history, `MessageCurator`
+  detects the divergence and replays from scratch.
 - Role mapping: `system`/`developer` -> protected head; `user` ->
   conversation; `assistant` -> assistant; `tool`/`function` -> tool_result.
 - `tool_calls`, `tool_call_id`, and `name` fields are preserved; the
@@ -53,11 +58,16 @@ Notes:
   `user` role: protection never re-labels content, and tool/assistant
   text is never sniffed or promoted (v0.6 security rule). Pinned sniffed
   text is capped at 400 tokens. Pass `protect_substrings` for anything
-  domain-specific the sniffing might miss.
-- Structured (non-string) content - Anthropic `tool_use`/`tool_result`
-  blocks, Responses-API items - round-trips VERBATIM (ids, roles, order);
-  oversized native tool results are masked in place with the full
-  original archived, never flattened or skipped.
+  domain-specific the sniffing might miss (it matches USER turns only).
+- Tool-call pairs leave the window together (v0.9): an assistant
+  `tool_calls` turn is never dropped while its result stays, so tool
+  output is not demoted into the user's voice.
+- Structured (non-string) content - Anthropic blocks, Responses-API
+  items, Gemini parts, Bedrock blocks - round-trips VERBATIM (ids, roles,
+  order). Since v0.9 it is also curatable: plain content-part turns drop
+  like any other turn, and native tool results are CLEARED in place (a
+  placeholder replaces the payload, the pair stays valid, the full output
+  is archived) instead of being pinned forever.
 - The first user turn (the task statement) is pinned automatically, so
   the goal cannot age out of a long session.
 
@@ -132,8 +142,12 @@ def call_model(state):
 ```
 
 Keep `state["messages"]` as the FULL history (the graph's source of truth)
-and treat `curated` as a projection - the archive is rebuilt per call, so
-nothing is lost between nodes. Persist `report` for observability.
+and treat `curated` as a projection - nothing is lost between nodes.
+Persist `report` for observability. For long threads, keep one
+`MessageCurator` per thread id (e.g. a dict keyed by `thread_id`) and call
+`mc.curate(state["messages"])` instead - same output, no full replay per
+node; a checkpoint restore that rewrites history simply triggers one
+replay.
 
 ## Pattern 5: multi-agent / subagent handoffs
 
@@ -154,31 +168,76 @@ deliberately.
 
 ## Pattern 6: Anthropic-native Messages API
 
-The Anthropic Messages API takes a single top-level `system` parameter and
-does not accept `system`-role messages inside the conversation, nor
-`role:"tool"` messages (tool results are `user` messages with tool_result
-content blocks). Two options:
+The Messages API takes the system prompt as a top-level `system`
+parameter and rejects `role: "system"` inside `messages`; tool results are
+`user` turns carrying `tool_result` blocks that must answer the
+`tool_use` ids of the previous assistant turn.
 
 ```python
-# one-shot mode: merge every system-class span into ONE leading system
-# message; unpairable tool results are already demoted to user messages
-curated, report = curate_messages(messages, token_budget=8000, merge_system=True)
-system_text = curated[0]["content"] if curated and curated[0]["role"] == "system" else ""
-resp = anthropic.messages.create(
-    system=system_text,
-    messages=[m for m in curated if m["role"] != "system"],
-)
+from aperture_lite import MessageCurator, split_system
 
-# loop mode: same shape from the curator directly
-msgs = ap.context_messages(merge_system=True, api_safe=True)
+mc = MessageCurator(token_budget=24_000, taint_all_tool_output=True)
+
+curated, report = mc.curate(messages)        # messages in Anthropic block shape
+system, turns = split_system(curated)
+resp = client.messages.create(
+    model=MODEL, max_tokens=2048,
+    system=system or anthropic.NOT_GIVEN,
+    messages=turns,
+)
+messages.append({"role": "assistant", "content": resp.content})
 ```
+
+What happens to the blocks: assistant turns with `tool_use` stay (oversized
+string inputs are masked, originals archived); their `tool_result` turns
+are curatable and, when they leave the window, are cleared in place - the
+`tool_result` block keeps its `tool_use_id`, its content becomes
+`[tool result cleared ...; archived and searchable via archive_search]`.
+Text-only assistant turns and plain user turns drop normally. The pinned
+task statement and pinned constraints keep their place.
+
+**When the provider's own features are the better tool.** Anthropic
+offers server-side context management: context editing
+(`clear_tool_uses`, which clears old tool results the same way, and
+`clear_thinking`), server-side compaction, and a memory tool the model
+uses to save notes before content is cleared. If all you need is "clear
+old tool results once the context is large", the server-side strategy is
+less code. aperture_lite adds what those do not: pinned constraints and
+task statement with survival probes, a searchable archive with automatic
+evidence re-admission before the model answers, error-line-aware elision,
+multilingual handling, a cache-aware cost model, and the same behavior on
+every provider. They compose: curate client-side to your quality budget
+and leave the provider's clearing as a backstop at a higher trigger.
+Check the provider docs for current parameter names - these features are
+versioned betas.
+
+For the plain-text view (no tool blocks), `ap.context_messages(merge_system=True)`
+from a `Curator` gives the same shape; still pass it through `split_system()`.
+
+## Pattern 7: Gemini, Responses API, Bedrock Converse
+
+All three round-trip in their own shape:
+
+- **Gemini `contents`/`parts`**: role `model` stays `model`;
+  `functionCall` turns stay; `functionResponse` parts are cleared in place
+  when they leave the window. Messages the curator synthesizes
+  (re-admitted evidence, summaries, merged system) are emitted as
+  role/parts too. Use `split_system()` to get text for
+  `systemInstruction`.
+- **OpenAI Responses API items**: `function_call` items stay;
+  `function_call_output` items are cleared in place (same `call_id`).
+- **Bedrock Converse**: `toolUse` blocks stay; `toolResult` blocks are
+  cleared in place (same `toolUseId`, `status` kept).
 
 ## Setting the budget: allocation guidance
 
 A token budget is not one number; allocate it before curating:
 
-1. **Response reserve (~25%)** - the model needs room to answer:
-   `token_budget = model_context_limit * 0.75` is a safe starting point.
+1. **Quality ceiling first** - reliability drops as input grows even far
+   inside the model's window (Chroma "context rot", 2025), so the budget is
+   the context you WANT the model to reason over (often 20-40k for
+   tool-heavy agents), and never more than the model limit minus the
+   response reserve (~25%).
 2. **Pinned head is not free** - system prompt + constraints + facts are
    physically undroppable; if they alone exceed the budget, the runtime
    raises `budget_alert` events every step. Size the budget to head + a
@@ -206,7 +265,10 @@ rewrites the head or the middle. aperture_lite's layout rules (AG1):
    head prefix byte-identical across calls (no timestamps in the system
    prompt).
 4. If you must compact aggressively anyway, do it deliberately and rarely -
-   the curator's threshold trigger already spaces curation out.
+   the hysteresis marks (`compact_high` -> `compact_low`) already space
+   curation out. Since v0.9 the cache metric compares span content
+   digests, so in-place elisions and clearings count as the cache breaks
+   they are.
 
 ## The retrieval-retry protocol (when the model DOES admit ignorance)
 
@@ -234,8 +296,10 @@ rare-word anchors; the retry protocol is your manual backstop.
 
 - `token_budget`: the real context budget you are protecting (model limit
   minus room for the reply).
-- `threshold`: with provider token telemetry keep 0.5; with char-based
-  estimates on word-heavy text use ~0.35 (see SKILL.md calibration note).
+- `compact_high` / `compact_low`: 0.72 / 0.35. Lower both to compact
+  earlier and deeper. (`threshold` is legacy: values below `compact_high`
+  have no effect - see `tuning.md`.) For char-estimate drift, calibrate
+  the counter (`calibrate_token_counter`) instead of shifting marks.
 - `keep_n` / `tail_share`: 6 / 0.4 fits tool-heavy coding agents.
 - `elide_above_frac`: 0.2 elides any droppable span over 20% of the
   budget; the elision itself is token-aware (CJK ~1 token/char).
