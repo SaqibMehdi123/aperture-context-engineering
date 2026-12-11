@@ -65,7 +65,7 @@ from aperture_lite.integrations import wrap_anthropic, wrap_openai
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 __all__ = [
     "__version__",

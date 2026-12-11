@@ -683,13 +683,13 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 325,
+      "dropped_spans": 305,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 144051,
+      "input_tokens": 136560,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 20,
+      "re_admissions": 0,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -697,7 +697,7 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6641,
+      "savings_frac": 0.6816,
       "success_rate": 1.0
     },
     {
@@ -883,13 +883,13 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 325,
+      "dropped_spans": 305,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 144051,
+      "input_tokens": 136560,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 20,
+      "re_admissions": 0,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -897,7 +897,7 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6641,
+      "savings_frac": 0.6816,
       "success_rate": 1.0
     },
     {
@@ -1683,13 +1683,13 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 325,
+      "dropped_spans": 305,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 144051,
+      "input_tokens": 136560,
       "model": "honest",
       "n": 5,
-      "re_admissions": 20,
+      "re_admissions": 0,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -1697,7 +1697,7 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6641,
+      "savings_frac": 0.6816,
       "success_rate": 1.0
     },
     {
@@ -1883,13 +1883,13 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 325,
+      "dropped_spans": 305,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 144051,
+      "input_tokens": 136560,
       "model": "honest",
       "n": 5,
-      "re_admissions": 20,
+      "re_admissions": 0,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -1897,7 +1897,7 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6641,
+      "savings_frac": 0.6816,
       "success_rate": 1.0
     },
     {
@@ -2041,16 +2041,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 353964.2,
-        "cost_uncached": 647219.0,
-        "delta_vs_full_cached_pct": 37.21,
+        "cost_cached_anthropic_5min": 347219.8,
+        "cost_uncached": 639311.0,
+        "delta_vs_full_cached_pct": 34.6,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 352843.9,
-        "cost_uncached": 643756.0,
-        "delta_vs_full_cached_pct": 36.78,
+        "cost_cached_anthropic_5min": 346099.5,
+        "cost_uncached": 635848.0,
+        "delta_vs_full_cached_pct": 34.17,
         "model": "realistic"
       },
       {
@@ -2076,23 +2076,23 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 353335.2,
-        "cost_uncached": 647565.0,
-        "delta_vs_full_cached_pct": 36.84,
+        "cost_cached_anthropic_5min": 346590.8,
+        "cost_uncached": 639657.0,
+        "delta_vs_full_cached_pct": 34.23,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 352178.7,
-        "cost_uncached": 644027.0,
-        "delta_vs_full_cached_pct": 36.4,
+        "cost_cached_anthropic_5min": 345434.3,
+        "cost_uncached": 636119.0,
+        "delta_vs_full_cached_pct": 33.78,
         "model": "honest"
       }
     ],
     "wire_shapes": {
       "checks": [
         {
-          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 66%, never flattened to strings)",
+          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 74%, never flattened to strings)",
           "name": "anthropic_round_trip",
           "ok": true
         },
@@ -2127,7 +2127,7 @@
           "ok": true
         },
         {
-          "detail": "contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 56%)",
+          "detail": "contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 55%)",
           "name": "gemini_round_trip",
           "ok": true
         },
@@ -2142,7 +2142,7 @@
           "ok": true
         },
         {
-          "detail": "40 tool_use/tool_result pairs at budget 4000: savings 75%, over_budget=False, results cleared in place, pairing valid",
+          "detail": "40 tool_use/tool_result pairs at budget 4000: savings 87%, over_budget=False, results cleared in place, pairing valid",
           "name": "anthropic_loop_bounded",
           "ok": true
         },
@@ -2162,7 +2162,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 11x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

@@ -36,6 +36,8 @@ jobs:
         run: |
           python scripts/run_eval.py | tee eval.txt
           if grep -qw FAIL eval.txt; then echo "eval has FAIL rows"; exit 1; fi
+      - name: Workflow eval (reference integrations must pass every variant)
+        run: python bench/workflow_eval/run.py --references
       - name: Live-bench harness (offline dry run)
         run: python bench/live_bench.py --dry-run --seeds 1
       - name: CLI smoke

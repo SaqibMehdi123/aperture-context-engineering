@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+## 0.10.1 - real-workflow evaluation fixes
+
+A developer study gave Claude (Sonnet, Haiku) a real "my agent overflows its
+context" task, with and without the skill. Every fix was then driven through
+a traced 3-turn, 45-tool-call session on the original logs and on two
+held-out log formats. Report: `results/real-workflow-eval.md`; harness:
+`bench/workflow_eval/` (CI runs the reference integrations). Three runtime
+bugs surfaced. Each now has a regression test that fails on 0.10.0
+(`tests/test_v0101.py`).
+
+### Fixed
+
+- **Re-admission ran on every tool step of a turn.** It now runs once per
+  user turn; the recalled spans are already sticky for the following steps.
+  With JSON logs, the task's own words matched every archived tool output,
+  so a 45-call loop kept re-fetching what it had shed: 254k billed tokens
+  instead of 65k, plus over-budget requests.
+- **Recalled text could land between a tool call and its results.** Strict
+  endpoints reject that request. Insertion now moves outside any open call
+  group.
+- **`validate_messages` missed that interleaving.** It now reports
+  `tool_calls_interrupted` (OpenAI) and `tool_use_not_answered_next`
+  (Anthropic).
+- **Provider-native loops under-counted wire tokens.** Block structure (ids,
+  names, inputs, wrappers) was free: the estimate was about 2.5k tokens for
+  a 4.6k-token request. Spans with a raw provider payload now count its
+  structure, with binary image data excluded; images stay at the flat
+  `IMAGE_TOKENS`.
+- **Provider-native loops never shrank below one stub plus one placeholder
+  per call.** When clearing alone cannot reach the low-water mark, the
+  oldest (call, cleared result) pairs are now shed whole and archived.
+  Removing an assistant/user pair keeps alternation and pairing valid. The
+  newest `keep_native_pairs` (default 4) always stay. A 200-call Anthropic
+  loop now fits its budget.
+
+### Skill
+
+- `SKILL.md`: "Use the runtime; do not re-implement it inline". None of the
+  three skill-guided runs used the library; they hand-rolled its ideas to
+  avoid a dependency, and their format-specific digests lost the deciding
+  fact on a held-out log format. The skill now says to vendor the stdlib-only
+  `aperture_lite/` folder when dependencies are ruled out. It also lists what
+  a hand-rolled version must get right.
+
+### Tests
+
+- `tests/test_v0101.py`: 7 regression tests (215 total).
+- Updated assertions where oldest native pairs are now shed instead of kept
+  forever: the Responses and Bedrock pair tests, the image extra-tokens test
+  and the system-budget wrapper test.
+
 ## 0.10.0 - open source
 
 Aperture is now MIT-licensed open source. This release makes it easy to

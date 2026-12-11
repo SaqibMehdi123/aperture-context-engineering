@@ -202,6 +202,64 @@ CLEARED_TOOL_RESULT = (
 )
 
 
+_NATIVE_CALL_KEYS = ('"tool_use"', '"functionCall"', '"toolUse"', '"function_call"')
+_NATIVE_RESULT_KEYS = ('"tool_result"', '"functionResponse"', '"toolResult"', '"function_call_output"')
+
+
+def _span_calls(span: "Span") -> set[str]:
+    """Tool-call ids a span opens (OpenAI stubs by id; provider-native
+    call turns as one opaque group)."""
+    extra = span.meta.get("msg_extra")
+    if extra and '"tool_calls"' in extra:
+        try:
+            calls = json.loads(extra).get("tool_calls") or []
+        except (ValueError, AttributeError):
+            calls = []
+        return {str(c.get("id") or f"#pos{i}") for i, c in enumerate(calls) if isinstance(c, dict)}
+    raw = span.meta.get("raw_msg")
+    if raw and any(k in raw for k in _NATIVE_CALL_KEYS) and not any(k in raw for k in _NATIVE_RESULT_KEYS):
+        return {"#native"}
+    return set()
+
+
+def _span_answers(span: "Span") -> set[str]:
+    """Tool-call ids a span answers."""
+    extra = span.meta.get("msg_extra")
+    if extra and '"tool_call_id"' in extra:
+        try:
+            return {str(json.loads(extra).get("tool_call_id"))}
+        except (ValueError, AttributeError):
+            return set()
+    raw = span.meta.get("raw_msg")
+    if raw and any(k in raw for k in _NATIVE_RESULT_KEYS):
+        return {"#native"}
+    return set()
+
+
+_BINARY_KEYS = frozenset({"data", "inlineData", "inline_data", "image_url", "source", "bytes", "image"})
+
+
+def _scrub_binary(x: Any) -> Any:
+    if isinstance(x, dict):
+        return {k: _scrub_binary(v) for k, v in x.items() if k not in _BINARY_KEYS}
+    if isinstance(x, list):
+        return [_scrub_binary(v) for v in x]
+    return x
+
+
+def _raw_overhead(raw: str | None, text: str) -> int:
+    """v0.10.1: tokens a provider-native payload costs on the wire beyond its
+    text (ids, names, inputs, block wrappers). Binary payloads (images) are
+    excluded - they are counted flat via IMAGE_TOKENS."""
+    if not raw:
+        return 0
+    try:
+        wire = json.dumps(_scrub_binary(json.loads(raw)), ensure_ascii=False)
+    except (ValueError, TypeError):
+        return 0
+    return max(0, estimate_tokens(wire) - estimate_tokens(text))
+
+
 def _digest(text: str) -> str:
     """Stable content digest (unlike hash(), identical across processes -
     required for checkpoints that must survive a restart)."""
@@ -1163,6 +1221,7 @@ class Curator:
         goal_anchor: bool = False,
         keep_error_lines: bool = True,
         taint_all_tool_output: bool = False,
+        keep_native_pairs: int = 4,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1199,6 +1258,9 @@ class Curator:
         # B4 optional: recite the task next to the system prompt.
         self.goal_anchor = goal_anchor
         self.keep_error_lines = keep_error_lines
+        # v0.10.1: newest provider-native (call, cleared result) pairs that
+        # are never shed by _shed_native_pairs
+        self.keep_native_pairs = keep_native_pairs
         # v0.9 spotlighting: delimit EVERY tool output as untrusted data, not
         # only outputs matching the injection signatures.
         self.taint_all_tool_output = taint_all_tool_output
@@ -1228,6 +1290,11 @@ class Curator:
         self._prev_span_ids: list[tuple[str, str]] | None = None  # (id, digest): honest cache metric
         self._pending_query: str | None = None
         self._pending_query_id: str | None = None
+        # v0.10.1: auto re-admission runs once per user turn. In a tool loop
+        # the turn stays "pending" for dozens of steps; re-running the search
+        # every step re-fetched archived tool output the loop had just shed
+        # (budget blow-ups) and inserted it mid tool-call group.
+        self._readmit_tried_for: str | None = None
         self._first_user_id: str | None = None
         self._first_user_text: str | None = None
         self._anchor_id: str | None = None
@@ -1267,6 +1334,7 @@ class Curator:
         meta: dict[str, str] | None = None,
     ) -> Span:
         self._counter += 1
+        meta = dict(meta or {})
         span = Span(
             span_id=f"s{self._counter:05d}",
             span_class=span_class,
@@ -1275,8 +1343,8 @@ class Curator:
             pinned=pinned,
             protected=protected,
             cache_head=cache_head,
-            extra_tokens=extra_tokens,
-            meta=dict(meta or {}),
+            extra_tokens=extra_tokens + _raw_overhead(meta.get("raw_msg"), text),
+            meta=meta,
         )
         self.window.spans.append(span)
         if span_class == SPAN_TOOL_RESULT and (
@@ -1497,7 +1565,8 @@ class Curator:
                     meta.update({"raw_msg": cleared_raw, "cleared": "true"})
                     cleared = replace(
                         span, content=CLEARED_TOOL_RESULT, pinned=True,
-                        extra_tokens=0, meta=meta,
+                        extra_tokens=_raw_overhead(cleared_raw, CLEARED_TOOL_RESULT),
+                        meta=meta,
                     )
                     self.window.spans = [
                         cleared if s.span_id == d.span_id else s for s in self.window.spans
@@ -1538,6 +1607,9 @@ class Curator:
                         "bytes_after": new_span.bytes,
                     }
                 )
+
+        if compaction_due:
+            dropped_all.extend(self._shed_native_pairs(low_water, protect_ids))
 
         # optional lossy summarization when lossless operators were not enough
         summarized_all = self._maybe_summarize()
@@ -1899,6 +1971,9 @@ class Curator:
         query = self._pending_query
         if not query:
             return []
+        if self._pending_query_id == self._readmit_tried_for:
+            return []  # this turn was already served; sticky spans carry it
+        self._readmit_tried_for = self._pending_query_id
         # T10/perf + semantics: re-admission is for QUESTIONS - a turn that
         # asks something (question mark in any script) or is short enough
         # to be a lookup. A huge pasted document as the newest turn is new
@@ -2020,14 +2095,67 @@ class Curator:
         earlier call, inserting before it would break the cached prefix -
         then the evidence is appended instead."""
         qid = self._pending_query_id
-        if qid is None:
-            return len(self.window.spans)
-        if self._prev_span_ids and any(pid == qid for pid, _ in self._prev_span_ids):
-            return len(self.window.spans)
-        for i, s in enumerate(self.window.spans):
-            if s.span_id == qid:
-                return i
-        return len(self.window.spans)
+        idx = len(self.window.spans)
+        if qid is not None and not (
+            self._prev_span_ids and any(pid == qid for pid, _ in self._prev_span_ids)
+        ):
+            for i, s in enumerate(self.window.spans):
+                if s.span_id == qid:
+                    idx = i
+                    break
+        return self._outside_tool_group(idx)
+
+    def _shed_native_pairs(self, target: int, protect_ids: set[str]) -> list[dict[str, Any]]:
+        """v0.10.1: provider-native results are CLEARED in place, which keeps
+        the call/result pair on the wire - one stub + placeholder per call,
+        forever. Long native loops therefore had a floor that grew without
+        bound. When clearing alone cannot reach the low-water mark, drop
+        the OLDEST (call, cleared result) pairs whole: removing an
+        assistant/user pair keeps role alternation and pairing valid. The
+        newest `keep_native_pairs` pairs always stay."""
+        shed: list[dict[str, Any]] = []
+        keep = max(0, int(self.keep_native_pairs))
+        while self.window.total_tokens() > target:
+            spans = self.window.spans
+            pairs = [
+                i for i in range(len(spans) - 1)
+                if _span_calls(spans[i]) == {"#native"}
+                and spans[i + 1].meta.get("cleared") == "true"
+                and _span_answers(spans[i + 1]) == {"#native"}
+                and not spans[i].protected
+                and spans[i].span_id not in protect_ids
+            ]
+            if len(pairs) <= keep:
+                break
+            i = pairs[0]
+            stub, res = spans[i], spans[i + 1]
+            self.archive.put(self.session_id, stub, "native tool pair shed (result already cleared)", self.window.step)
+            self.window.spans = spans[:i] + spans[i + 2:]
+            for s in (stub, res):
+                shed.append({"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes,
+                             "reason": "native tool pair shed", "op": "shed_native_pairs"})
+            self.stats["spans_dropped"] += 2
+        return shed
+
+    def _outside_tool_group(self, idx: int) -> int:
+        """v0.10.1: never insert between a tool call and its results (strict
+        endpoints reject anything but the answers there). If `idx` falls
+        inside an open call group, move it to just before the call."""
+        spans = self.window.spans
+        answered: set[str] = set()
+        j = idx
+        while j > 0:
+            prev = spans[j - 1]
+            ans = _span_answers(prev)
+            if ans:
+                answered |= ans
+                j -= 1
+                continue
+            calls = _span_calls(prev)
+            if calls and calls - answered:
+                return j - 1
+            break
+        return idx
 
     # -- model-facing views -------------------------------------------------------
     def context_messages(
@@ -2134,6 +2262,7 @@ class Curator:
             "goal_anchor": self.goal_anchor,
             "keep_error_lines": self.keep_error_lines,
             "taint_all_tool_output": self.taint_all_tool_output,
+            "keep_native_pairs": self.keep_native_pairs,
             "auto_readmit": self.auto_readmit,
             "readmit_top_k": self.readmit_top_k,
             "session_id": self.session_id,
@@ -2168,6 +2297,7 @@ class Curator:
                 "anchor_id": self._anchor_id,
                 "pending_query": self._pending_query,
                 "pending_query_id": self._pending_query_id,
+                "readmit_tried_for": self._readmit_tried_for,
                 "stats": dict(self.stats),
                 # v0.9 (state_version 2): previously lost on restore
                 "turn_digests": sorted(self._turn_hashes),
@@ -2211,6 +2341,7 @@ class Curator:
         ap._anchor_id = c["anchor_id"]
         ap._pending_query = c["pending_query"]
         ap._pending_query_id = c["pending_query_id"]
+        ap._readmit_tried_for = c.get("readmit_tried_for")
         ap.stats.update(c["stats"])
         ap._turn_hashes = set(c.get("turn_digests", []))
         ap._cost_log = list(c.get("cost_log", []))

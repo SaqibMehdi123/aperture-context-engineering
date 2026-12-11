@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aperture-lite"
-version = "0.10.0"
+version = "0.10.1"
 description = "Guardrailed context curation for LLM agents: pinned constraints, a searchable drop-archive, evidence re-admission, tool-result clearing, cache-friendly compaction. Stdlib-only; OpenAI, Anthropic, Gemini, Bedrock, Ollama shapes."
 readme = "README.md"
 requires-python = ">=3.10"

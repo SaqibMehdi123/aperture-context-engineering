@@ -65,7 +65,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 208 tests
+python -m pytest -q               # 215 tests
 ```
 
 ### As a Claude Code plugin
@@ -159,7 +159,7 @@ with 2 model behaviors, in 6 languages:
 | Full history (baseline) | 1.00 except injection | 0% | 100% |
 | Naive truncation | **0.00** | 48-61% | 0% |
 | Observation masking | **0.00 on aggregate + injection** | 27-60% | 100% |
-| **Aperture** | **1.00 on all 10** | **20-66%** | **100%** |
+| **Aperture** | **1.00 on all 10** | **20-68%** | **100%** |
 
 > These are deterministic stub models. They answer when the evidence is in
 > context and make something up (or say UNKNOWN) when it is not. The suite
@@ -177,10 +177,26 @@ The suite also checks:
 Known limits are printed as `LIMIT` rows instead of being hidden. Signature
 taint, for example, misses a paraphrased injection.
 
-Why 20-66% and not a bigger number: the window stays append-only between
+Why 20-68% and not a bigger number: the window stays append-only between
 compactions so the prompt cache stays valid. Aperture trades some raw token
 savings for cache hits; `cost_estimate()` shows which regime you are in. Full
 report: [results/eval-report.md](results/eval-report.md).
+
+### Real-workflow evaluation
+
+[results/real-workflow-eval.md](results/real-workflow-eval.md) records a
+traced study. Claude, with and without this skill, fixed an agent that
+overflows its context. Each fix then ran a 45-tool-call session with a
+planted fact and a safety rule, on the original logs and on two held-out log
+formats.
+
+- With the skill: 64/66 checks passed. Without it: 39/45.
+- The one-line `wrap_openai` / `wrap_anthropic` integration passed every
+  check on every variant.
+- The study also found three runtime bugs, fixed in 0.10.1.
+
+It's a small study (one run per cell), so read it as a trace, not a
+benchmark. Reproduce with `python bench/workflow_eval/run.py --references --solutions`.
 
 ### Live benchmark: help wanted
 

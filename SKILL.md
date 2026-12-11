@@ -41,11 +41,24 @@ Install the runtime into the user's project (stdlib-only, MIT):
 (or, from this skill directory, `pip install -e .`). This adds the `aperture`
 command too.
 
+**Use the runtime; do not re-implement it inline.** In the workflow eval
+(`results/real-workflow-eval.md`), every model that had this skill wrote
+its own trimming code "to avoid a dependency". The hand-written digests
+recognised routine lines by the fixture's exact format. On a held-out
+format every line looked anomalous, and their size caps then dropped the
+one real error. The library passed every variant. If
+the user rules out dependencies, **vendor** it: copy the `aperture_lite/`
+folder into their project (stdlib only, MIT, no transitive deps). Hand-roll
+only if the user asks for that. If you do, don't key on one log format
+(match `error|fail|exception|denied|expired` case-insensitively), never let a
+size cap silently drop anomaly lines, archive full outputs where they can be
+recalled, and never split a tool call from its result.
+
 Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 208 tests
+python -m pytest tests/ -q            # 215 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -243,5 +256,5 @@ outside the model. Details and recommended layering:
 
 Measured on the bundled deterministic suite (10 task families, 6 languages,
 stub models - a floor under the mechanisms, not a field claim): 1.00 task
-success at 20-66% token savings where naive truncation scores 0.00. Audit
+success at 20-68% token savings where naive truncation scores 0.00. Audit
 the user's own transcript before trusting any number.

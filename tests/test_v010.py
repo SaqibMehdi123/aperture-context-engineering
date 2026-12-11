@@ -213,18 +213,20 @@ def test_wrap_anthropic_system_passthrough_and_savings():
 
 
 def test_wrap_anthropic_system_counts_against_budget():
-    # the system prompt is always sent, so it must be in the accounting: here
-    # it pushes the request over a budget the history alone fits, and the
-    # report says so (the loop is already at its floor: results cleared,
-    # tool_use stubs pinned) instead of silently claiming success.
+    # the system prompt is always sent, so it must be in the accounting: a
+    # ~2,100-token system prompt leaves less room, so fewer turns are sent
+    # (v0.10.1: oldest native tool pairs are shed to make room).
     big_system = "Rules. " * 1200     # ~2,100 tokens of a 3,000 budget
     a = wrap_anthropic(FakeAnthropic(), token_budget=3000)
     b = wrap_anthropic(FakeAnthropic(), token_budget=3000)
     a.messages.create(model="m", messages=_anthropic_loop(), max_tokens=8)
     b.messages.create(model="m", system=big_system, messages=_anthropic_loop(), max_tokens=8)
     ra, rb = a.aperture.last_report, b.aperture.last_report
-    assert rb.output_tokens - ra.output_tokens >= 2000
-    assert not ra.over_budget and rb.over_budget
+    assert rb.output_tokens >= 2100                      # system text is in the count
+    assert not rb.over_budget
+    sent_a = a.messages._target.calls[-1]["messages"]
+    sent_b = b.messages._target.calls[-1]["messages"]
+    assert len(sent_b) < len(sent_a)
     assert b.messages._target.calls[-1]["system"] == big_system
 
 
