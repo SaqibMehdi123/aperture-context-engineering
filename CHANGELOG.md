@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
+
 ## 0.11.0 - ported from the parent Aperture runtime
 
 Features and practices picked from the full
