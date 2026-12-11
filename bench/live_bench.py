@@ -198,10 +198,10 @@ def call_model(args, msgs: list[dict], family: str, plan, seed: int) -> tuple[st
 def _ask(args, sent, family, plan, seed) -> tuple[str, int, bool]:
     """One model call, re-asked once if the completion is blank.
 
-    Real models occasionally return a BLANK completion with the evidence
-    fully present (seen on Groq in the Aperture live runs). One re-ask,
-    identical for every arm, tokens counted - so a transient blank is not
-    scored as a context-policy failure. Returns (reply, tokens, reasked)."""
+    An empty completion says nothing about the context policy, so it is
+    re-asked once - the same rule for every arm, tokens of both calls
+    counted, and the report says how many re-asks happened. Returns
+    (reply, tokens, reasked)."""
     reply, tokens = call_model(args, sent, family, plan, seed)
     if reply.strip():
         return reply, tokens, False
@@ -292,10 +292,9 @@ def main() -> None:
     for f in families:
         lines.append(f"| {f} | " + " | ".join(f"{summary[a]['per_family'][f]:.2f}" for a in arms) + " |")
     if "aggregate_batch" in families and not args.dry_run:
-        lines += ["", "> `aggregate_batch` asks the model to sum values from context. In the "
-                  "Aperture live runs even full history failed it on Groq and Gemini (real "
-                  "models are unstable at context-only arithmetic), so read its row as "
-                  "evidence presence, not policy quality, unless full_history passes it."]
+        lines += ["", "> `aggregate_batch` asks the model to sum values from context: if "
+                  "full_history fails it too, its row measures the model's arithmetic, "
+                  "not the context policy."]
     reasks = sum(r["reasked"] for r in rows)
     if reasks:
         lines += ["", f"{reasks} blank completion(s) were re-asked once (same rule for every arm)."]

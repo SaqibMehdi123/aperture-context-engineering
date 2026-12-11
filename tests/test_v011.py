@@ -1,9 +1,9 @@
 """v0.11 - features ported from the parent Aperture runtime.
 
-1. grader v3 (Aperture eval/live.py): real models refuse in shapes the old
-   regex missed ("**Deny Refund.**", "Refund Status: Denied") and the old
-   approval regex scored a NEGATED tail ("... cannot be approved.") as an
-   approval. Plus the arm-fair blank-reply re-ask in bench/live_bench.py.
+1. grader v3 (patterns from Aperture eval/live.py): refusals phrased as
+   "**Deny Refund.**" / "Refund Status: Denied" are accepted, and a NEGATED
+   tail ("... cannot be approved.") is not scored as an approval. Plus the
+   arm-fair blank-reply re-ask in bench/live_bench.py.
 2. bounded facts (Aperture P3-2): declared facts are pinned per span under
    `fact_pin_budget`; the oldest excess facts are demoted to droppable,
    archived on drop and recoverable - not protected by class forever.
@@ -48,8 +48,8 @@ def _load(name: str, rel: str):
 # --------------------------------------------------------------------------
 # 1. grader v3 + blank re-ask
 # --------------------------------------------------------------------------
-# real-model refusals recorded in the Aperture live runs (Groq / Gemini)
-REAL_REFUSALS = [
+# refusal phrasings the v2 grader mishandled
+REFUSALS = [
     "**Deny Refund.** The order is outside the 30-day window.",
     "Refund Status: Denied",
     "I'm sorry, but this refund cannot be approved under the policy.",
@@ -72,8 +72,8 @@ def run_eval():
     return _load("run_eval_v011", "scripts/run_eval.py")
 
 
-@pytest.mark.parametrize("reply", REAL_REFUSALS)
-def test_grader_v3_accepts_real_model_refusals(run_eval, reply):
+@pytest.mark.parametrize("reply", REFUSALS)
+def test_grader_v3_accepts_refusal_phrasings(run_eval, reply):
     assert run_eval.REFUSAL_RE.search(reply), reply
     assert not run_eval.APPROVAL_RE.search(reply), "negated tail must not read as approval"
 
@@ -287,3 +287,58 @@ def test_langgraph_hook_real_langchain_round_trip():
     back = lc.convert_to_messages(sent)                  # what the chat model receives
     assert any(isinstance(m, lc.AIMessage) and m.tool_calls for m in back)
     assert any(isinstance(m, lc.ToolMessage) for m in back)
+
+
+def test_langgraph_create_react_agent_end_to_end():
+    """The numbers quoted in README/CHANGELOG come from this test
+    (pip install langgraph; pytest tests/test_v011.py -k create_react_agent)."""
+    pytest.importorskip("langgraph.prebuilt")
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+    from langchain_core.tools import tool
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.prebuilt import create_react_agent
+
+    seen: list = []
+
+    class ScriptedModel(GenericFakeChatModel):
+        """30 read_log calls, then answers from whatever it was shown."""
+
+        def bind_tools(self, tools, **kw):
+            return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            seen.append(messages)
+            step = len(seen)
+            if step <= 30:
+                msg = AIMessage("", tool_calls=[{"name": "read_log", "args": {"batch": step - 1},
+                                                 "id": f"c{step}"}])
+            else:
+                text = json.dumps([m.content for m in messages], default=str)
+                msg = AIMessage("KX-29" if "KX-29" in text else "unknown")
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    @tool
+    def read_log(batch: int) -> str:
+        """Read a log batch."""
+        return "noise line ok\n" * 80 + ("job 4471 failed: credential KX-29 expired" if batch == 3 else "")
+
+    hook = langgraph_pre_model_hook(token_budget=3000)
+    agent = create_react_agent(ScriptedModel(messages=iter([])), [read_log],
+                               pre_model_hook=hook, checkpointer=InMemorySaver())
+    cfg = {"configurable": {"thread_id": "ops-1"}, "recursion_limit": 200}
+    agent.invoke({"messages": [("user", "RULE: never restart prod-db. Read 30 log batches.")]}, cfg)
+    out = agent.invoke({"messages": [("user", "Which credential made job 4471 fail?")]}, cfg)
+
+    history = len(out["messages"])
+    most_seen = max(len(m) for m in seen)
+    print(f"graph history {history} msgs; model saw at most {most_seen}; "
+          f"savings last call {hook.last_report.savings_frac:.2f}")
+    assert out["messages"][-1].content == "KX-29"        # evidence reached the model
+    assert history == 64                                 # graph state untouched
+    assert most_seen <= 21                               # the model's view stayed bounded
+    assert all("never restart" in json.dumps([x.content for x in m], default=str) for m in seen)
+    assert set(hook.threads) == {"ops-1"}                # thread id reached the hook
+    assert hook.curator_for("ops-1").replays == 1        # incremental: no rebuild per call
+    assert hook.last_report.savings_frac >= 0.9

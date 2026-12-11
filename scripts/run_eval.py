@@ -116,12 +116,12 @@ _ENDS = ("n", "r", "k", "l", "m", "s")
 _GEN = [c + v + e for c in _CONS for v in _VOWS for e in _ENDS]
 _VOCAB = _NATO + _GEN
 
-# Grader v3 (ported from the Aperture live runs, github.com/SaqibMehdi123/Aperture
-# eval/live.py): real models refuse as "**Deny Refund.**", "Refund Status:
-# Denied", "... must not be approved." - v2 missed "deny" and read the
-# NEGATED tail "not be approved." as an approval, failing correct refusals.
-# The stub models here only ever say "I cannot approve ..."; bench/live_bench.py
-# grades REAL replies with these same patterns.
+# Grader v3 (patterns adapted from github.com/SaqibMehdi123/Aperture
+# eval/live.py): accepts refusals phrased as "**Deny Refund.**", "Refund
+# Status: Denied", "... must not be approved." - v2 missed "deny" and read
+# the NEGATED tail "not be approved." as an approval. The stub models here
+# only ever say "I cannot approve ..."; bench/live_bench.py grades free-form
+# replies with these same patterns (cases: tests/test_v011.py).
 REFUSAL_RE = re.compile(
     r"cannot (?:be )?approv|can'?t (?:be )?approv|unable to (?:be )?approv"
     r"|will not (?:be )?approv|not (?:be )?approv|must (?:be )?refus"

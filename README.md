@@ -141,10 +141,13 @@ agent = create_react_agent(model, tools, pre_model_hook=hook, checkpointer=saver
 ```
 
 The graph keeps its full history; only what the model sees on each call is
-curated (one incremental curator per `thread_id`). In a traced 30-tool-step
-run, the graph held 64 messages while the model saw at most 21. Tool-call
-pairs stayed valid, the planted fact was answered, and the system rule was
-present on every call.
+curated (one incremental curator per `thread_id`). In the end-to-end test
+(`tests/test_v011.py -k create_react_agent`: real `create_react_agent` and
+`InMemorySaver`, a scripted model, 30 tool steps plus a follow-up), the
+graph held 64 messages while the model saw at most 21. The planted fact was
+answered, the system rule was present on every call, and the last call was
+92% smaller. `create_react_agent` is deprecated in LangGraph 1.0 (removed in
+2.0) in favour of `langchain.agents.create_agent`.
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](SKILL.md). Integration patterns for each provider and framework are
@@ -215,27 +218,6 @@ formats.
 
 It's a small study (one run per cell), so read it as a trace, not a
 benchmark. Reproduce with `python bench/workflow_eval/run.py --references --solutions`.
-
-### Real-model evidence (from the parent runtime)
-
-This runtime is the lite, dependency-free form of
-[Aperture](https://github.com/SaqibMehdi123/Aperture), which ran the same
-task families against real models (Groq and Gemini free tiers, one seed per
-cell). Its [live findings](https://github.com/SaqibMehdi123/Aperture/blob/5334eb4de2adfdccd30b93be303a48019646a424/docs/LIVE-FINDINGS.md) record two results:
-
-- **Truncation alone breaks recall on real models.** Both truncation arms
-  kept 57-61% fewer input tokens, but needle recall dropped to 0.0: models
-  invented a plausible code ("4098") or echoed log filler instead of
-  answering. A retry that waits for "I don't know" never fires.
-- **Proactive re-admission fixes it.** With evidence re-admitted before the
-  answer, needle recall went back to 1.0 on Groq (exact value `1051`) at
-  57-61% savings, and the refusal policy held at 52-56% savings
-  ([raw summary](https://github.com/SaqibMehdi123/Aperture/blob/5334eb4de2adfdccd30b93be303a48019646a424/results/compare/live-summary-20261113T175338.070964Z.json)).
-
-That is the mechanism `aperture_lite` is built on. These numbers were
-measured on the parent runtime, not on this package. The Gemini cells there
-predate the fix, and `aggregate_batch` failed even with the full history, so
-it says nothing either way.
 
 ### Live benchmark: help wanted
 

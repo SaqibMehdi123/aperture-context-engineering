@@ -193,6 +193,10 @@ How the hook behaves:
 - AI `tool_calls` and `ToolMessage.tool_call_id` are preserved, so every
   call stays paired with its result.
 
+`create_react_agent` is deprecated in LangGraph 1.0 and removed in 2.0
+(replaced by `langchain.agents.create_agent` and its middleware); the hook
+is tested against LangGraph 1.x.
+
 LangGraph only passes the thread config to a hook whose `config` parameter
 is annotated `RunnableConfig`. The hook sets that annotation when
 langchain-core is installed, so threads stay separate.
