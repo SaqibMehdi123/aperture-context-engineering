@@ -61,10 +61,11 @@ from aperture_lite.emit import (
     split_system,
     validate_messages,
 )
-from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, bind_tools
+from aperture_lite.integrations import wrap_anthropic, wrap_openai
+from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.9.0"
+__version__ = "0.10.1"
 
 __all__ = [
     "__version__",
@@ -105,7 +106,10 @@ __all__ = [
     "op_dedupe",
     "op_elide",
     "bind_tools",
+    "anthropic_tool_schema",
     "ARCHIVE_SEARCH_TOOL",
+    "wrap_openai",
+    "wrap_anthropic",
     # span classes
     "SPAN_SYSTEM",
     "SPAN_CONSTRAINT",

@@ -1,5 +1,118 @@
 # Changelog
 
+## Unreleased
+
+## 0.10.1 - real-workflow evaluation fixes
+
+A developer study gave Claude (Sonnet, Haiku) a real "my agent overflows its
+context" task, with and without the skill. Every fix was then driven through
+a traced 3-turn, 45-tool-call session on the original logs and on two
+held-out log formats. Report: `results/real-workflow-eval.md`; harness:
+`bench/workflow_eval/` (CI runs the reference integrations). Three runtime
+bugs surfaced. Each now has a regression test that fails on 0.10.0
+(`tests/test_v0101.py`).
+
+### Fixed
+
+- **Re-admission ran on every tool step of a turn.** It now runs once per
+  user turn; the recalled spans are already sticky for the following steps.
+  With JSON logs, the task's own words matched every archived tool output,
+  so a 45-call loop kept re-fetching what it had shed: 254k billed tokens
+  instead of 65k, plus over-budget requests.
+- **Recalled text could land between a tool call and its results.** Strict
+  endpoints reject that request. Insertion now moves outside any open call
+  group.
+- **`validate_messages` missed that interleaving.** It now reports
+  `tool_calls_interrupted` (OpenAI) and `tool_use_not_answered_next`
+  (Anthropic).
+- **Provider-native loops under-counted wire tokens.** Block structure (ids,
+  names, inputs, wrappers) was free: the estimate was about 2.5k tokens for
+  a 4.6k-token request. Spans with a raw provider payload now count its
+  structure, with binary image data excluded; images stay at the flat
+  `IMAGE_TOKENS`.
+- **Provider-native loops never shrank below one stub plus one placeholder
+  per call.** When clearing alone cannot reach the low-water mark, the
+  oldest (call, cleared result) pairs are now shed whole and archived.
+  Removing an assistant/user pair keeps alternation and pairing valid. The
+  newest `keep_native_pairs` (default 4) always stay. A 200-call Anthropic
+  loop now fits its budget.
+
+### Skill
+
+- `SKILL.md`: "Use the runtime; do not re-implement it inline". None of the
+  three skill-guided runs used the library; they hand-rolled its ideas to
+  avoid a dependency, and their format-specific digests lost the deciding
+  fact on a held-out log format. The skill now says to vendor the stdlib-only
+  `aperture_lite/` folder when dependencies are ruled out. It also lists what
+  a hand-rolled version must get right.
+
+### Tests
+
+- `tests/test_v0101.py`: 7 regression tests (215 total).
+- Updated assertions where oldest native pairs are now shed instead of kept
+  forever: the Responses and Bedrock pair tests, the image extra-tokens test
+  and the system-budget wrapper test.
+
+## 0.10.0 - open source
+
+Aperture is now MIT-licensed open source. This release makes it easy to
+adopt, to verify on real models and to contribute to.
+
+### Adopt in one line
+
+- `wrap_openai(client, **options)` and `wrap_anthropic(client, **options)`
+  are duck-typed client wrappers. They curate OpenAI `chat.completions.create`
+  and `responses.create` (list input), and Anthropic `messages.create` and
+  `messages.stream`, for sync and async clients. Everything else passes
+  through. Anthropic `system=` is sent verbatim, so `cache_control` is
+  preserved, and is counted against the budget. `client.aperture` exposes
+  the curator, `last_report` and `use()`.
+- The `aperture` command (`pip install` adds it; `python -m aperture_lite`
+  also works):
+  - `aperture audit` (formerly `scripts/audit_transcript.py`, which is now a
+    shim). `--tail-share` now actually reaches the curator; it was ignored
+    before.
+  - `aperture validate` runs the strict shape and tool-pairing lint and
+    exits 1 when the transcript is invalid.
+  - `aperture version`.
+- Packaging: `aperture-lite` on setuptools, an SPDX `MIT` license, a
+  `py.typed` marker, project URLs and Python 3.10-3.13 classifiers.
+- Claude Code plugin marketplace: `.claude-plugin/marketplace.json`
+  (`/plugin marketplace add SaqibMehdi123/aperture-context-engineering`).
+
+### Verify on a real model
+
+- `bench/live_bench.py` runs the eval's task families against a real model
+  under four policies: full history, naive truncation, observation masking
+  and Aperture. Token counts are the ones the provider bills. It speaks
+  OpenAI-compatible Chat Completions (OpenAI, Groq, OpenRouter, Ollama,
+  vLLM, ...) and the Anthropic Messages API over the standard library's
+  HTTP. Without `--yes` it sends nothing, and `--dry-run` is offline.
+
+### Contribute
+
+- MIT `LICENSE`; the EULA is removed.
+- New `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1)
+  and `ROADMAP.md`. `SECURITY.md` now uses private GitHub advisories and
+  defines what is in scope. `SUPPORT.md` points to Discussions.
+- Issue templates: fixed the broken contact links and added a
+  "live benchmark result" template. Added a PR template with the
+  verification checklist.
+- CI on Python 3.10-3.13 plus Windows and macOS: tests, the eval (fails on
+  any `FAIL` row), the bench dry run, a CLI smoke test, and a build plus
+  clean-wheel install. The release workflow publishes to PyPI through
+  trusted publishing on `v*` tags.
+
+### Docs
+
+- The README is rewritten for open source: install, one-line wrappers, an
+  honest comparison with truncation, observation masking and Anthropic
+  context editing, and a call for live benchmark results.
+- Notes that referred to an unpublished parent project are reframed as
+  design history; `bench/live_bench.py` replaces them as the reproducible
+  evidence.
+- Tests: `tests/test_v010.py` adds 25 tests (208 total).
+
 ## 0.9.0 - architecture review: native-provider savings, provenance, honest claims
 
 An end-to-end review of the runtime, the eval and the skill text. Every

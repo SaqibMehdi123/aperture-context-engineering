@@ -339,7 +339,7 @@ def has_orphan_tool_message(messages: list[dict[str, Any]]) -> bool:
 
 # --------------------------------------------------------------------------
 # P0-2.6: transcript validation as a public helper. The internals existed
-# for curation; buyers also need a standalone lint for transcripts that
+# for curation; users also need a standalone lint for transcripts that
 # arrive from OTHER tools (hand-rolled truncation loops, exports, agents).
 # --------------------------------------------------------------------------
 _VALID_ROLES = {"system", "developer", "user", "assistant", "tool", "function"}
@@ -404,6 +404,12 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
     open_calls: dict[str, int] = {}  # tool_call id -> index of the assistant msg
     open_tool_uses: dict[str, int] = {}  # anthropic tool_use id -> index
     open_fn_calls: dict[str, int] = {}  # gemini functionCall name -> index
+    # v0.10.1: adjacency. OpenAI requires a tool_calls message to be followed
+    # ONLY by its tool answers; Anthropic requires every tool_use to be
+    # answered in the very next message. Interleaving was not caught before.
+    group_calls: set[str] = set()   # ids of the latest assistant tool_calls still unanswered
+    group_uses: set[str] = set()    # tool_use ids of the previous assistant message
+    group_idx = -1
     # v0.8: Ollama-style lists carry assistant tool_calls WITHOUT ids (and
     # dict arguments); their tool answers are paired positionally. Detect
     # that shape up front so its valid messages lint as warnings, not errors.
@@ -479,6 +485,22 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
             findings_e.append({"index": i, "code": "bad_role", "detail": f"unrecognized role {role!r}{hint}"})
             continue
 
+        # -- adjacency (v0.10.1) -------------------------------------------
+        if group_calls and role != "tool":
+            findings_e.append({"index": i, "code": "tool_calls_interrupted",
+                               "detail": f"message #{i} ({role}) sits between tool_calls #{group_idx} and its answers {sorted(group_calls)}"})
+            group_calls = set()
+        if group_uses:
+            content_here = m.get("content")
+            answered_here = {
+                b.get("tool_use_id") for b in (content_here if isinstance(content_here, list) else [])
+                if isinstance(b, dict) and b.get("type") == "tool_result"
+            }
+            if role != "user" or group_uses - answered_here:
+                findings_e.append({"index": i, "code": "tool_use_not_answered_next",
+                                   "detail": f"tool_use {sorted(group_uses - answered_here)} from #{group_idx} must be answered in the next message"})
+            group_uses = set()
+
         # -- tool-call bookkeeping (OpenAI shape) -------------------------
         if role == "assistant" and m.get("tool_calls") is not None:
             calls = m["tool_calls"]
@@ -496,7 +518,10 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
                         )
                         continue
                     open_calls[call["id"]] = i
+                    group_calls.add(call["id"])
+                    group_idx = i
         if role == "tool":
+            group_calls.discard(m.get("tool_call_id"))
             cid = m.get("tool_call_id")
             if not cid and ollama_style:
                 findings_w.append(
@@ -527,6 +552,9 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
                             open_tool_uses.pop(tuid)
                     if btype == "tool_use" and block.get("id"):
                         open_tool_uses[block["id"]] = i
+                        if role == "assistant":
+                            group_uses.add(block["id"])
+                            group_idx = i
                 elif not isinstance(block, str):
                     findings_w.append({"index": i, "code": "odd_block", "detail": f"content list item is {type(block).__name__}"})
         elif content is not None and not isinstance(content, (str, dict)):

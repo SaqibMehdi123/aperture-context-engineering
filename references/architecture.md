@@ -1,10 +1,12 @@
-# Architecture: how aperture_lite maps to the Aperture specification
+# Architecture: how aperture_lite is built
 
-This skill is a distilled port of the Aperture context-engineering runtime
-(dossier: "Aperture: A Context-Engineering Runtime for AI Agents",
-November 2026). This document maps every module to its specification
-origin and lists every deliberate simplification, so reviewers can see
-exactly what is inside and what is not.
+`aperture_lite` implements a subset of a larger design for a
+context-engineering runtime (the author's internal design document
+"Aperture: A Context-Engineering Runtime for AI Agents", November 2026,
+which is not published). This document maps each module to its section of
+that design and lists every deliberate simplification, so reviewers can
+see exactly what is inside and what is not. Modules marked "not
+implemented" are candidates for the [roadmap](../ROADMAP.md).
 
 ## Module mapping
 
@@ -54,10 +56,11 @@ exactly what is inside and what is not.
 
 ## Why evidence re-admission exists (the live finding)
 
-The parent project's P2 real-model runs (Groq qwen3-27b, Gemini flash;
-free tiers) measured 36-60% input-token savings but a parity break on
-needle-recall tasks. Root cause, mechanically verified in the parent repo
-(`references/live-findings.md`; raw transcripts and the needle probe live in the parent Aperture repo):
+Earlier real-model prototype runs (Groq qwen3-27b, Gemini flash; free
+tiers) measured 36-60% input-token savings but a parity break on
+needle-recall tasks. The root cause is described in
+`references/live-findings.md`; those raw transcripts are not published.
+`bench/live_bench.py` is the reproducible replacement:
 
 - truncation arms dropped the early fact spans (0/4 facts in window);
 - the archive ranked the asked fact FIRST (retrieval was healthy);

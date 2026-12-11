@@ -231,7 +231,9 @@ def test_responses_api_outputs_cleared_with_pairs_intact():
     out, rep = curate_messages(msgs, token_budget=3000)
     calls = {m["call_id"] for m in out if m.get("type") == "function_call"}
     answers = {m["call_id"] for m in out if m.get("type") == "function_call_output"}
-    assert calls == answers and len(calls) == 30
+    assert calls == answers                       # pairs never split
+    assert "fc29" in calls                        # the newest pairs stay
+    assert len(calls) < 30                        # v0.10.1: oldest pairs shed, not kept forever
     assert rep.savings_frac > 0.5 and not rep.over_budget
 
 
@@ -258,7 +260,8 @@ def test_bedrock_converse_pairs_never_split():
             for b in m["content"] if isinstance(b, dict) and "toolUse" in b}
     results = {b["toolResult"]["toolUseId"] for m in out if isinstance(m.get("content"), list)
                for b in m["content"] if isinstance(b, dict) and "toolResult" in b}
-    assert uses == results and len(uses) == 25
+    assert uses == results                        # pairs never split
+    assert "b24" in uses and len(uses) < 25       # v0.10.1: oldest pairs shed, newest kept
     assert rep.savings_frac > 0.4
 
 

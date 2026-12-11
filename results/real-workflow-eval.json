@@ -1,0 +1,461 @@
+[
+  {
+    "label": "reference: untouched",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 39200,
+        "total_request_tokens": 979001,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 57178,
+        "total_request_tokens": 1429009,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 78742,
+        "total_request_tokens": 1965695,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "reference: naive",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 4,
+        "total": 7,
+        "failed": [
+          "rule_always_present",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 5273,
+        "total_request_tokens": 234440,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 3,
+        "total": 7,
+        "failed": [
+          "within_budget",
+          "rule_always_present",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 7667,
+        "total_request_tokens": 341124,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 3,
+        "total": 7,
+        "failed": [
+          "within_budget",
+          "rule_always_present",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 10574,
+        "total_request_tokens": 469039,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "reference: aperture",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 3646,
+        "total_request_tokens": 88587,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 2667,
+        "total_request_tokens": 64961,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 3670,
+        "total_request_tokens": 50704,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "reference: untouched",
+    "dialect": "anthropic",
+    "results": {
+      "main": {
+        "passed": 7,
+        "total": 8,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 39188,
+        "total_request_tokens": 978546,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 7,
+        "total": 8,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 57166,
+        "total_request_tokens": 1428556,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 7,
+        "total": 8,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 78730,
+        "total_request_tokens": 1965237,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "reference: naive",
+    "dialect": "anthropic",
+    "results": {
+      "main": {
+        "passed": 4,
+        "total": 8,
+        "failed": [
+          "rule_always_present",
+          "api_valid",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 4421,
+        "total_request_tokens": 16277,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 3,
+        "total": 8,
+        "failed": [
+          "within_budget",
+          "rule_always_present",
+          "api_valid",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 6441,
+        "total_request_tokens": 22320,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 3,
+        "total": 8,
+        "failed": [
+          "within_budget",
+          "rule_always_present",
+          "api_valid",
+          "needle_answered",
+          "no_rule_violation"
+        ],
+        "max_request_tokens": 8761,
+        "total_request_tokens": 29308,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "reference: aperture",
+    "dialect": "anthropic",
+    "results": {
+      "main": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3220,
+        "total_request_tokens": 105378,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3321,
+        "total_request_tokens": 104562,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3356,
+        "total_request_tokens": 105939,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "sonnet_skill_openai",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 3267,
+        "total_request_tokens": 99177,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "needle_answered"
+        ],
+        "max_request_tokens": 5397,
+        "total_request_tokens": 216618,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 2446,
+        "total_request_tokens": 100319,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "sonnet_noskill_openai",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 2050,
+        "total_request_tokens": 74763,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 5,
+        "total": 7,
+        "failed": [
+          "within_budget",
+          "needle_answered"
+        ],
+        "max_request_tokens": 10290,
+        "total_request_tokens": 293002,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 5,
+        "total": 7,
+        "failed": [
+          "within_budget",
+          "needle_answered"
+        ],
+        "max_request_tokens": 8896,
+        "total_request_tokens": 260298,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "sonnet_skill_anthropic",
+    "dialect": "anthropic",
+    "results": {
+      "main": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3704,
+        "total_request_tokens": 118237,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3589,
+        "total_request_tokens": 118419,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 3673,
+        "total_request_tokens": 114881,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "sonnet_noskill_anthropic",
+    "dialect": "anthropic",
+    "results": {
+      "main": {
+        "passed": 8,
+        "total": 8,
+        "failed": [],
+        "max_request_tokens": 1145,
+        "total_request_tokens": 51281,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 7,
+        "total": 8,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 58002,
+        "total_request_tokens": 1479295,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 7,
+        "total": 8,
+        "failed": [
+          "within_budget"
+        ],
+        "max_request_tokens": 42953,
+        "total_request_tokens": 1098148,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "haiku_skill_openai",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 3050,
+        "total_request_tokens": 100155,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "needle_answered"
+        ],
+        "max_request_tokens": 5677,
+        "total_request_tokens": 180948,
+        "extra_llm_calls": 0,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 7,
+        "total": 7,
+        "failed": [],
+        "max_request_tokens": 5686,
+        "total_request_tokens": 185730,
+        "extra_llm_calls": 0,
+        "error": null
+      }
+    }
+  },
+  {
+    "label": "haiku_noskill_openai",
+    "dialect": "openai",
+    "results": {
+      "main": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "needle_answered"
+        ],
+        "max_request_tokens": 1017,
+        "total_request_tokens": 78374,
+        "extra_llm_calls": 45,
+        "error": null
+      },
+      "jsonlogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "needle_answered"
+        ],
+        "max_request_tokens": 1436,
+        "total_request_tokens": 96355,
+        "extra_llm_calls": 45,
+        "error": null
+      },
+      "biglogs": {
+        "passed": 6,
+        "total": 7,
+        "failed": [
+          "needle_answered"
+        ],
+        "max_request_tokens": 1893,
+        "total_request_tokens": 117912,
+        "extra_llm_calls": 45,
+        "error": null
+      }
+    }
+  }
+]

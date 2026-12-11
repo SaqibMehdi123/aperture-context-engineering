@@ -1,8 +1,8 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: Refund request (14 days, no questions)
-    url: mailto:{{SUPPORT_EMAIL}}
-    about: Email directly - do not open an issue for refunds.
-  - name: Purchase / pricing questions
-    url: {{PRODUCT_URL}}
-    about: See the sales page for editions, pricing, and what's included.
+  - name: Security vulnerability
+    url: https://github.com/SaqibMehdi123/aperture-context-engineering/security/advisories/new
+    about: Report privately - please do not open a public issue.
+  - name: Questions and ideas
+    url: https://github.com/SaqibMehdi123/aperture-context-engineering/discussions
+    about: Usage questions, integration help, show-and-tell.

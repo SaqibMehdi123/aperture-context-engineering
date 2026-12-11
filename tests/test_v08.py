@@ -1,6 +1,6 @@
 """v0.8.0 regression tests - one per new capability.
 
-The "works with most AI models" release. Every major wire format a buyer's
+The "works with most AI models" release. Every major wire format an
 agent loop can speak is ingested, curated, and re-emitted in the SAME
 provider's shape with endpoint validity asserted:
 

@@ -164,7 +164,8 @@ def test_anthropic_image_block_and_nested_tool_result_images():
 
     from_messages(msgs, ap)
     ap.prepare()
-    assert any(s.extra_tokens == IMAGE_TOKENS for s in ap.window.spans)
+    # flat image cost (base64 is never token-estimated) + v0.10.1 block structure
+    assert any(IMAGE_TOKENS <= s.extra_tokens < IMAGE_TOKENS + 200 for s in ap.window.spans)
 
 
 def test_budget_pressure_with_images_is_honest():

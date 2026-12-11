@@ -1,10 +1,11 @@
 # Live findings: the recorded failures behind the design
 
-These are the real-model failure modes recorded in the parent Aperture
-project's live runs (free-tier models, needle-in-haystack tasks with bulky
-tool logs). They are the reason `aperture_lite` exists in this shape. The
-raw transcripts live in the parent Aperture repository; this file ships in
-the skill so the citations resolve.
+These are the real-model failure modes recorded in the earlier prototype's
+live runs (free-tier models, needle-in-haystack tasks with bulky tool logs).
+They are the reason `aperture_lite` exists in this shape. The raw
+transcripts from those runs are not published, so treat this file as design
+history, not evidence. Reproducible numbers on today's code come from
+`bench/live_bench.py`; please share your runs.
 
 ## Finding 1: truncation makes models fabricate, not confess
 

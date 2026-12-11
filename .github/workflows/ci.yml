@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: py${{ matrix.python }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: windows-latest
+            python: "3.12"
+          - os: macos-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Unit and regression tests
+        run: python -m pytest -q
+      - name: Deterministic eval (no FAIL rows)
+        shell: bash
+        run: |
+          python scripts/run_eval.py | tee eval.txt
+          if grep -qw FAIL eval.txt; then echo "eval has FAIL rows"; exit 1; fi
+      - name: Workflow eval (reference integrations must pass every variant)
+        run: python bench/workflow_eval/run.py --references
+      - name: Live-bench harness (offline dry run)
+        run: python bench/live_bench.py --dry-run --seeds 1
+      - name: CLI smoke
+        run: |
+          aperture version
+          aperture audit examples/sample_transcript.jsonl --budget 1500
+          python -m aperture_lite version
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+      - name: Install the wheel in a clean venv
+        run: |
+          python -m venv /tmp/v
+          /tmp/v/bin/pip install dist/*.whl
+          cd /tmp && /tmp/v/bin/aperture version
