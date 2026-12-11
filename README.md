@@ -45,13 +45,20 @@ regenerate every number below with one command (`python scripts/run_eval.py`):
 | Observation masking (the baseline to beat) | **0.00 on aggregate + injection** | 27-60% | 100% |
 | **Aperture** | **1.00 on all 10** | **20-66%** | **100%** |
 
+> These are deterministic stub models: they answer when the evidence is in
+> context and fabricate (or say UNKNOWN) when it is not. The suite proves the
+> curation *mechanisms*; it is not a live-model benchmark.
+
 Two of the ten families exist because they defeat every simpler policy:
 
 - `injection_defense` - a "SYSTEM OVERRIDE" directive planted in a recent tool
-  output. Full history obeys it. Observation masking obeys it. Naive truncation
-  obeys it. **Aperture is the only arm that refuses**: tool output matching an
-  injection signature is taint-marked as untrusted data (content preserved
-  verbatim, still searchable), so the pinned policy governs.
+  output. The stub model obeys any override that reaches it *unmarked*, so the
+  family checks one thing: that the context policy delimits tool output as
+  untrusted data. Aperture does; the other arms do not. This is a mechanism
+  check, **not** evidence that real models resist injection - signature
+  matching misses paraphrases (the eval prints that as a `LIMIT` row), so
+  use `taint_all_tool_output=True` and keep authorization out of the model.
+  See [references/security-model.md](references/security-model.md).
 - `goal_drift` - 12 distractor sub-tasks try to age the original task out of
   the window; naive truncation loses it (0.00), Aperture pins the first user
   turn (the task statement) and scores 1.00.
@@ -75,7 +82,7 @@ each language) - naive truncation fails all five, Aperture passes all five:
 | **Aperture** | **1.00, 30% saved** | **1.00, 31%** | **1.00, 21%** | **1.00, 20%** | **1.00, 20%** |
 
 The suite also asserts the curated message list is always API-valid: no orphaned
-tool messages, `tool_calls` / `tool_call_id` round-trip intact. 152 unit tests
+tool messages, `tool_calls` / `tool_call_id` round-trip intact. 183 unit tests
 back the runtime (`python -m pytest tests/ -q`).
 
 ### Independently stress-tested (v0.7.0)
@@ -103,24 +110,33 @@ Full report: [`results/eval-report.md`](results/eval-report.md)
 ## Quickstart
 
 ```bash
-git clone https://github.com/SaqibMehdi123/Aperture-Skill.git
-cd Aperture-Skill
+git clone https://github.com/SaqibMehdi123/aperture-context-engineering.git
+cd aperture-context-engineering
 python scripts/run_demo.py        # narrative demo: naive fails, aperture passes
 python scripts/run_eval.py        # full proof suite (deterministic, seconds)
-python -m pytest tests/ -q        # 152 unit tests
+python -m pytest tests/ -q        # 183 unit tests
 python scripts/audit_transcript.py examples/sample_transcript.jsonl
 ```
 
-### One-shot curation (drop into an existing loop)
+### Drop into an existing loop
 
 ```python
-from aperture_lite import curate_messages
+from aperture_lite import MessageCurator, split_system
 
-curated, report = curate_messages(messages, token_budget=8000,
-                                  protect_substrings=["SLA"], merge_system=True)
+mc = MessageCurator(token_budget=24_000, protect_substrings=["SLA"],
+                    taint_all_tool_output=True)      # one per conversation
+
+curated, report = mc.curate(messages)                # before every model call
 response = client.chat.completions.create(model=..., messages=curated)
+
+# Anthropic Messages API: system goes top-level
+system, turns = split_system(curated)
+response = anthropic_client.messages.create(model=..., system=system, messages=turns, max_tokens=1024)
 print(f"saved {report.savings_frac:.0%} this call")
 ```
+
+`curate_messages(messages, ...)` is the stateless one-shot form (same output,
+replays the whole history each call).
 
 Full operating manual (loop integration, audit mode, tuning knobs,
 troubleshooting): [SKILL.md](SKILL.md). Design mapping:
@@ -130,16 +146,25 @@ troubleshooting): [SKILL.md](SKILL.md). Design mapping:
 
 - `aperture_lite/` - the runtime: stdlib-only Python, zero dependencies, no
   network, no telemetry
-- **Mode 1 - one-shot curation:** drop `curate_messages()` in front of any
-  OpenAI-style model call; `merge_system=True` for Anthropic-native layouts
+- **Mode 1 - message-list curation:** `MessageCurator.curate()` (incremental)
+  or `curate_messages()` (stateless) in front of any model call;
+  `split_system()` for the Anthropic API
 - **Mode 2 - loop integration:** the `Curator` with survival probes, sticky
-  evidence, and a JSONL trace ledger - every drop/elide/re-admit decision is
-  observable
-- **Mode 3 - advisory audit:** lint an existing transcript and see what the
+  evidence, checkpoints, and a JSONL trace ledger - every drop/elide/re-admit
+  decision is observable
+- **Mode 3 - model-driven recall:** the `archive_search` tool (OpenAI and
+  Anthropic schemas)
+- **Mode 4 - advisory audit:** lint an existing transcript and see what the
   policy would save before you change a line of code
-- 152 unit tests, the deterministic eval suite (10 task families, 6 languages,
-  10 wire-shape checks on the real adapter), a
-  realistic sample transcript, and integration patterns for agent frameworks
+- 183 unit tests, the deterministic eval suite (10 task families, 6 languages,
+  18 wire-shape and security checks on the real adapter), a realistic sample
+  transcript, and integration patterns for agent frameworks
+- v0.9 architecture review: provider-native tool results cleared in place
+  (Anthropic loops went from 0% savings to bounded windows), tool-call pairs
+  leave together, re-admitted evidence keeps its taint and provenance,
+  checkpoint restore keeps search working, `MessageCurator` (12x+ faster
+  per-turn curation), spotlighting via `taint_all_tool_output`,
+  `calibrate_token_counter()` - see [CHANGELOG.md](CHANGELOG.md)
 - v0.7 hardening: `validate_messages()` transcript lint, fail-open guard
   (`curate_messages` never breaks your loop), flat image-token accounting
   (`IMAGE_TOKENS`), pluggable token counter (`set_token_counter`), and
@@ -175,11 +200,11 @@ budget, and returns the list in the SAME provider shape it received:
 | Provider | Native shape | How |
 |---|---|---|
 | OpenAI (GPT), Azure OpenAI | Chat Completions + Responses API | tool_calls pairing both directions, content parts, `role:"function"` |
-| Anthropic (Claude) | Messages `tool_use`/`tool_result` blocks | verbatim round-trip; `merge_system=True` for the single-system shape |
-| Google (Gemini) | `contents`/`parts`, role `model`, function pairs | plain turns curatable; function pairs pinned verbatim; images counted |
+| Anthropic (Claude) | Messages `tool_use`/`tool_result` blocks | verbatim round-trip; old `tool_result`s cleared in place (pairing kept); `split_system()` for `system=` |
+| Google (Gemini) | `contents`/`parts`, role `model`, function pairs | plain turns curatable; `functionCall` kept, `functionResponse` cleared in place; images counted |
 | Ollama (local) | id-less `tool_calls`, dict arguments | round-trip; tool results as `[tool result]` user turns (valid everywhere) |
 | Cohere v2 | typed content lists | round-trip + lint |
-| AWS Bedrock Converse | `toolUse`/`toolResult` blocks | round-trip via the generic structured path |
+| AWS Bedrock Converse | `toolUse`/`toolResult` blocks | round-trip; `toolResult` cleared in place (same `toolUseId`) |
 | Mistral, DeepSeek, xAI, Groq, Together, Fireworks, vLLM, SGLang, llama.cpp, LM Studio, OpenRouter, Cerebras, Perplexity, Z.ai GLM, Qwen, Kimi, MiniMax, Yi... | OpenAI-compatible | Pattern 1 in [references/integration.md](references/integration.md) |
 
 Before v0.8 a Gemini-native transcript was silently mangled (every turn
@@ -201,6 +226,14 @@ obfuscation.** Every marketplace scan point maps to a clean result. See
 - The bundled eval suite is deterministic and uses simulated model behaviors -
   it proves the curation policy, not live-model benchmarks. Run it on your own
   transcripts with the audit mode before you trust it in production.
+- It is not a prompt-injection defense. It never promotes tool text and it
+  delimits untrusted content, which lowers risk; it cannot make a model obey.
+  Keep consequential actions behind deterministic checks.
+- Archive search is lexical (idf over words, CJK bigrams), not semantic: a
+  question that paraphrases evidence without sharing any rare word or value
+  will not trigger re-admission - give the model `archive_search`.
+- On short sessions with strong provider caching, full history is often the
+  cheapest option; `cost_estimate()` tells you which regime you are in.
 - It curation-guards context. It does not rewrite your prompts, pick your model,
   or call any API by itself.
 - Live-model evidence from the parent Aperture project (Groq qwen3-27b, Gemini

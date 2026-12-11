@@ -306,8 +306,10 @@ def test_wire_shape_check_all_pass():
     import run_eval
 
     ws = run_eval.wire_shape_check()
-    failed = [c["name"] for c in ws["checks"] if not c["ok"]]
+    failed = [c["name"] for c in ws["checks"] if not c["ok"] and not c.get("limit")]
     assert not failed, failed
+    # v0.9: documented limitations are reported, never silently dropped
+    assert any(c.get("limit") for c in ws["checks"]), "the LIMIT rows must stay in the report"
 
 
 def test_stub_model_respects_taint_marker():

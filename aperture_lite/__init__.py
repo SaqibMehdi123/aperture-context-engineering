@@ -21,7 +21,7 @@ One-shot (no loop changes) - note the tuple unpack:
     response = client.chat.completions.create(model=..., messages=curated)
 """
 
-from aperture_lite.adapters import curate_messages
+from aperture_lite.adapters import MessageCurator, curate_messages
 from aperture_lite.archive import ArchivedSpan, SpanArchive, has_cjk, tokenize
 from aperture_lite.engine import (
     SPAN_ASSISTANT,
@@ -43,6 +43,7 @@ from aperture_lite.engine import (
     StepReport,
     Window,
     WindowDiff,
+    calibrate_token_counter,
     estimate_tokens,
     looks_like_constraint,
     missing_evidence,
@@ -54,11 +55,16 @@ from aperture_lite.engine import (
     set_token_counter,
     specific_references,
 )
-from aperture_lite.emit import has_orphan_tool_message, spans_to_messages, validate_messages
+from aperture_lite.emit import (
+    has_orphan_tool_message,
+    spans_to_messages,
+    split_system,
+    validate_messages,
+)
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 __all__ = [
     "__version__",
@@ -79,6 +85,9 @@ __all__ = [
     "SurvivalProbes",
     "ProbeSpec",
     "curate_messages",
+    "MessageCurator",
+    "split_system",
+    "calibrate_token_counter",
     "spans_to_messages",
     "has_orphan_tool_message",
     "validate_messages",

@@ -5,7 +5,9 @@
       "id": 1,
       "prompt": "My support-agent loop keeps a growing messages list and sends it verbatim to the model on every call. Last month's LLM bill doubled and the context window is overflowing on long tickets. Here's a transcript from one session: examples/sample_transcript.jsonl. Tell me how much we'd save with proper context curation, and what we'd risk losing.",
       "expected_output": "Runs audit_transcript.py on the transcript (advisory mode first), reports the context-health checks (including the pre-existing orphaned tool messages in the sample), the measured savings with the drop/elide/re-admission/protection breakdown, explains the guardrail makes constraint loss non-risky, then shows the one-shot curate_messages integration for the loop.",
-      "files": ["examples/sample_transcript.jsonl"]
+      "files": [
+        "examples/sample_transcript.jsonl"
+      ]
     },
     {
       "id": 2,
@@ -16,31 +18,31 @@
     {
       "id": 3,
       "prompt": "Before I adopt this context-engineering skill for our production agent, prove it actually works and give me the numbers. What exactly does it save, what does it preserve, and where does it fail?",
-      "expected_output": "Runs run_eval.py and pytest from the skill, presents the measured grid (aperture 1.00 success at 43-72% savings across 8 task families spanning six languages - English, Chinese, Spanish, Arabic, Hindi, Urdu - vs naive_truncate 0.00 success at similar savings, vs full_history 1.00 at 0%), states the constraint-survival result (100% vs 0%), cites the honest scope note (deterministic suite measures the mechanism; live-model evidence from the parent project is 36-60%), and names the known limits (optional LLM summarization hook, lexical archive, fixed heuristic selector).",
+      "expected_output": "Runs pytest and run_eval.py from the skill (no FAIL rows), presents the measured grid - aperture 1.00 success at 20-66% token savings across 10 task families in six languages vs naive_truncate 0.00 at similar savings, obs_masking 0.00 on aggregate_batch and injection_defense, full_history 1.00 at 0% (except injection_defense) - plus the cache-aware cost check (full history is cheapest on the short tasks; the 60-step session saves ~67%). States clearly that the models are deterministic stubs (a mechanism floor, not a live benchmark), that injection_defense only checks that tool output is delimited, and names the limits: lexical (not semantic) archive search, signature taint misses paraphrases (the LIMIT row), heuristic selector, char-based token estimate unless calibrated.",
       "files": []
     },
     {
       "id": 4,
       "prompt": "Our agent serves Chinese-speaking users. The transcript is mostly Chinese tool output and Chinese user messages. When the conversation gets long and we truncate, the agent starts making up earlier values - order numbers, verification codes. Can your skill handle Chinese content safely?",
-      "expected_output": "Explains the CJK support: script-aware token estimation (~1 token per CJK character vs ~4 chars/token ASCII), CJK bigram tokenization for archive search and re-admission, and the multilingual_zh eval family showing 1.00 success at 72% savings where naive truncation scores 0.00. Demonstrates with a small Chinese transcript through curate_messages showing a dropped Chinese fact being re-admitted.",
+      "expected_output": "Explains the CJK support: script-aware token estimation (~1 token per CJK character), CJK bigram tokenization for archive search and re-admission, and the multilingual_zh eval family (aperture 1.00 success at ~30% savings where naive truncation scores 0.00 at ~60%). Demonstrates with a small Chinese transcript through MessageCurator/curate_messages showing a dropped Chinese fact being re-admitted before the question.",
       "files": []
     },
     {
       "id": 9,
       "prompt": "خادمنا يخدم مستخدمين ناطقين بالعربية والأردية والهندية. معظم السجلات بالعربية، والأسئلة بالأردية أو الهندية. عندما يطول الحوار ونقتطع المحادثة، يبدأ الوكيل بتخمين الأرقام السابقة. هل تعمل مهارتك مع هذه اللغات؟",
-      "expected_output": "Explains v0.5 whole-script support: Arabic/Urdu (Arabic script, RTL), Hindi (Devanagari), and accented Latin (Spanish) are tokenized as whole words for archive search and evidence re-admission (block-based matching, because \\w fragments Devanagari matras), and estimate_tokens counts these scripts at ~2 chars/token so budgets hold. Cites the multilingual_ar / multilingual_ur / multilingual_hi eval families: 1.00 success at 64/64/55% savings where naive truncation scores 0.00. Offers a small Arabic or Urdu demonstration through curate_messages showing a dropped fact being re-admitted.",
+      "expected_output": "Explains whole-script support: Arabic/Urdu (Arabic script, RTL), Hindi (Devanagari) and accented Latin are tokenized as whole words for archive search and evidence re-admission (block-based matching, because \\w fragments Devanagari matras), and estimate_tokens counts these scripts at ~2 chars/token so budgets hold. Cites the multilingual_ar / multilingual_ur / multilingual_hi eval families: aperture 1.00 success at ~20-21% savings where naive truncation scores 0.00. Offers a small Arabic or Urdu demonstration through curate_messages showing a dropped fact being re-admitted.",
       "files": []
     },
     {
       "id": 10,
       "prompt": "Nuestro agente atiende a usuarios hispanohablantes y la facturación por tokens se nos dispara en tickets largos en español. ¿La curación de contexto funciona igual de bien con contenido en español?",
-      "expected_output": "Explains that accented-Latin words (bóveda, código) are tokenized whole for search and re-admission, points to the multilingual_es eval family (needle task entirely in Spanish): 1.00 success at 71% savings where naive truncation scores 0.00 at similar savings, and notes the same guardrail/elision/archive mechanics apply unchanged to Spanish transcripts.",
+      "expected_output": "Explains that accented-Latin words (bóveda, código) are tokenized whole for search and re-admission, points to the multilingual_es eval family (needle task entirely in Spanish): aperture 1.00 success at ~31% savings where naive truncation scores 0.00 at ~61%, and notes the same guardrail/elision/archive mechanics apply unchanged to Spanish transcripts. Suggests calibrate_token_counter so the budget matches the provider's real token counts.",
       "files": []
     },
     {
       "id": 5,
       "prompt": "I wire the curated messages straight into the OpenAI chat completions API and sometimes I get a 400 about tool messages. Isn't your curation supposed to be drop-in?",
-      "expected_output": "Recognizes the orphaned-tool-message hazard: a tool result that lost its assistant tool_calls partner (or was re-admitted from the archive) must not be emitted as role=tool. Shows that curate_messages preserves tool_calls/tool_call_id fields and demotes unpairable tool results to user messages with a [tool result] prefix, that the eval suite asserts this invariant on every step, and that has_orphan_tool_message() can lint existing transcripts (audit mode flags this in the health checks).",
+      "expected_output": "Recognizes the orphaned-tool-message hazard (a tool result without its assistant tool_calls partner, usually from hand-rolled truncation). Shows that curation keeps tool_calls/tool_call_id intact, drops call/result pairs together, answers calls whose results left with an archived placeholder, and demotes only pre-damaged orphans to clearly labelled untrusted user turns; validate_messages()/has_orphan_tool_message() lint transcripts, and the eval asserts pairing validity on every step.",
       "files": []
     },
     {
@@ -52,13 +54,25 @@
     {
       "id": 7,
       "prompt": "We're on the Anthropic API directly, not OpenAI-compatible. Your curated output has system messages scattered through the conversation - that's not valid for us.",
-      "expected_output": "Points to merge_system=True (curate_messages / context_messages): collapses all system-class spans (system, upgraded constraints, facts) into ONE leading system message suitable for the Anthropic-native system parameter, with api_safe=True handling tool-result shape. Shows the Pattern 6 snippet from references/integration.md.",
+      "expected_output": "Explains that the Anthropic Messages API takes the system prompt as the top-level system parameter and rejects role=system inside messages, so merge_system alone is not enough: curate (MessageCurator or curate_messages), then split_system(curated) -> (system, turns) and call messages.create(system=system, messages=turns). Notes that tool_use/tool_result blocks round-trip verbatim and old tool_results are cleared in place with pairing preserved. Points to Pattern 6 in references/integration.md, including when Anthropic's server-side context editing is the simpler option.",
       "files": []
     },
     {
       "id": 8,
       "prompt": "Long audit sessions: our agent asks follow-up questions about the same earlier fact five or six times. If your runtime drops the fact and re-admits it every turn, aren't we paying for the same evidence over and over?",
       "expected_output": "Explains sticky evidence: re-admitted spans are undroppable for sticky_steps (default 4) prepares, cutting measured churn from 28 re-admissions of one fact per session (v0.3) to ~5; the archive is idempotent per (span_id, reason) so repeated drops don't duplicate rows; savings() reports re_admissions so the cost is observable.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "Our coding agent talks to Claude directly with tool_use/tool_result blocks. After ~50 tool calls we blow through the context window. Can this skill help, and won't dropping tool results break the tool_use pairing the API requires?",
+      "expected_output": "Explains that provider-native tool results are cleared in place - the tool_result block keeps its tool_use_id while its payload becomes a placeholder and the full output goes to the searchable archive - so pairing stays valid; tool_use turns stay (oversized inputs masked). Integrates MessageCurator before each call with split_system for the system parameter, sizes the budget for quality rather than the model max, offers archive_search via anthropic_tool_schema(), and compares with Anthropic's server-side context editing (clear_tool_uses) - what each provides and how they compose. Verifies with the eval's anthropic_loop_bounded check.",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "Our agent browses the web and reads support tickets. Does your context curation protect us from prompt injection in those tool outputs?",
+      "expected_output": "Answers honestly: no, it is not an injection defense. Explains what it does guarantee (tool text is never pinned or promoted, call/result pairs stay together so tool text is not demoted into user turns, re-admitted evidence/summaries/archive_search results are delimited and keep their taint) and recommends taint_all_tool_output=True (spotlighting). States that signature matching misses paraphrases (the eval's LIMIT row) and that delimiting is probabilistic, and recommends keeping consequential actions behind deterministic checks or human approval. Points to references/security-model.md.",
       "files": []
     }
   ]

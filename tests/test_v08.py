@@ -45,7 +45,8 @@ from aperture_lite.engine import INJECTION_MARKER  # noqa: E402
 
 # ---------------------------------------------------------------- version
 def test_version_is_0_8_0():
-    assert __version__ == "0.8.0"
+    # v0.8 features ship in every later release too
+    assert tuple(int(x) for x in __version__.split(".")[:2]) >= (0, 8)
 
 
 def _gemini_text(role: str, text: str) -> dict:
@@ -382,8 +383,13 @@ def test_merge_system_extracts_gemini_parts_text():
         _gemini_text("user", "hi"),
     ]
     out, _ = curate_messages(msgs, token_budget=2000, merge_system=True)
-    sys_msgs = [m for m in out if m.get("role") == "system"]
-    assert sys_msgs and "Be terse." in sys_msgs[0]["content"]
+    # v0.9: a Gemini list stays Gemini-shaped end to end (the merged system
+    # message is role/parts too); split_system() extracts the text for
+    # generateContent's systemInstruction
+    from aperture_lite import split_system
+    system, rest = split_system(out)
+    assert system and "Be terse." in system
+    assert all("parts" in m for m in rest)
 
 
 def test_no_orphan_tool_message_all_openai_shapes():

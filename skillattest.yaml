@@ -77,3 +77,28 @@ cases:
         contains:
           - "context-health checks"
           - "sample_transcript.jsonl"
+
+  # --- 6. v0.9: Anthropic-native loop stays bounded and valid --------------
+  - name: anthropic-native tool loop is curated with pairing intact
+    run: |
+      python3 -c "
+      from aperture_lite import MessageCurator, split_system, validate_messages
+      msgs = [{'role': 'system', 'content': 'You are a build agent.'},
+              {'role': 'user', 'content': 'Fix the failing build.'}]
+      for i in range(40):
+          msgs.append({'role': 'assistant', 'content': [
+              {'type': 'tool_use', 'id': 'tu%d' % i, 'name': 'bash', 'input': {'cmd': 'make'}}]})
+          msgs.append({'role': 'user', 'content': [
+              {'type': 'tool_result', 'tool_use_id': 'tu%d' % i, 'content': 'ok line\n' * 150}]})
+      mc = MessageCurator(token_budget=4000)
+      curated, report = mc.curate(msgs)
+      system, turns = split_system(curated)
+      assert system == 'You are a build agent.'
+      assert validate_messages(turns)['ok'], 'tool_use pairing broken'
+      assert report.savings_frac > 0.5 and not report.over_budget
+      print('OK anthropic-native savings=%.0f%%' % (report.savings_frac * 100))
+      "
+    expect:
+      exit_code: 0
+      stdout:
+        contains: "OK anthropic-native"

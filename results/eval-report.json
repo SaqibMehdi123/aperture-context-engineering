@@ -2092,7 +2092,7 @@
     "wire_shapes": {
       "checks": [
         {
-          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 0%, never flattened to strings)",
+          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 66%, never flattened to strings)",
           "name": "anthropic_round_trip",
           "ok": true
         },
@@ -2124,6 +2124,62 @@
         {
           "detail": "malformed input returns unchanged with report.error set (AttributeError: 'str' object has no attribute 'get')",
           "name": "fail_open",
+          "ok": true
+        },
+        {
+          "detail": "contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 56%)",
+          "name": "gemini_round_trip",
+          "ok": true
+        },
+        {
+          "detail": "needle fact visible in window or re-admitted at question time",
+          "name": "gemini_needle",
+          "ok": true
+        },
+        {
+          "detail": "curated Gemini output passes validate_messages (0 errors)",
+          "name": "gemini_wire_valid",
+          "ok": true
+        },
+        {
+          "detail": "40 tool_use/tool_result pairs at budget 4000: savings 75%, over_budget=False, results cleared in place, pairing valid",
+          "name": "anthropic_loop_bounded",
+          "ok": true
+        },
+        {
+          "detail": "0 tool outputs demoted to user turns (pre-0.9: the oldest calls left first)",
+          "name": "openai_pairs_atomic",
+          "ok": true
+        },
+        {
+          "detail": "re-admitted injected tool output: tainted, enveloped, question stays last (pre-0.9: last msg, untainted)",
+          "name": "readmit_provenance",
+          "ok": true
+        },
+        {
+          "detail": "archive search after Curator.from_json (pre-0.9: 0 hits - index not rebuilt)",
+          "name": "restore_searchable",
+          "ok": true
+        },
+        {
+          "detail": "MessageCurator output identical to curate_messages; 11x faster over a growing 300-message session",
+          "name": "incremental_exact",
+          "ok": true
+        },
+        {
+          "detail": "split_system() yields system= text + a messages list with no role=system entries",
+          "name": "anthropic_split_system",
+          "ok": true
+        },
+        {
+          "detail": "signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True",
+          "limit": true,
+          "name": "signature_paraphrase",
+          "ok": false
+        },
+        {
+          "detail": "taint_all_tool_output=True delimits every tool output, paraphrase included",
+          "name": "spotlight_paraphrase",
           "ok": true
         }
       ],

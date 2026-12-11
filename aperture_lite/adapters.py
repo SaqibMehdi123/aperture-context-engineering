@@ -28,6 +28,10 @@ v0.6 hardening (from the adversarial probe suite):
   `role: "function"` shape are preserved (ids, roles, order); oversized
   string content inside a native block is masked at ingest time with the
   full original archived - never dropped, never flattened to JSON text.
+- **v0.9 - native tool results are curatable.** They used to be pinned
+  forever (0% savings on Anthropic-native loops); now they are CLEARED in
+  place when they leave the window (same ids, placeholder payload, full
+  output archived), and call/result pairs leave together.
 - **B4 - the task statement is pinned.** The first user turn cannot age
   out of the window (see `Curator(pin_first_user=...)`).
 """
@@ -35,11 +39,13 @@ v0.6 hardening (from the adversarial probe suite):
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from aperture_lite.engine import (
+    CLEARED_TOOL_RESULT,
     SPAN_ASSISTANT,
     SPAN_CONVERSATION,
     SPAN_SYSTEM,
@@ -90,9 +96,9 @@ def _count_images(content: Any) -> int:
 # generateContent transcripts carry a "parts" list instead of "content",
 # use role "model" instead of "assistant", and have no tool role - tool
 # results arrive as user-turn functionResponse parts. Plain text-only turns
-# are ordinary curatable spans; structured turns (functionCall /
-# functionResponse / inlineData / fileData) round-trip verbatim via
-# meta["raw_msg"] and are pinned so pairing can never break.
+# are ordinary curatable spans; structured turns round-trip verbatim via
+# meta["raw_msg"]. v0.9: functionCall turns stay pinned; functionResponse
+# turns are curatable and CLEARED in place (pairing never breaks).
 _GEMINI_ROLES = ("user", "model", "system", "assistant")
 _GEMINI_STRUCTURED_KEYS = (
     "functionCall",
@@ -250,6 +256,12 @@ def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, 
     content = m2.get("content")
     if isinstance(content, list):
         for i, block in enumerate(content):
+            if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
+                # v0.9: a pinned tool_use turn whose input carries a whole
+                # file (write_file, edit) would sit in the window forever
+                for k, v in list(block["input"].items()):
+                    if isinstance(v, str):
+                        block["input"][k] = mask_str(v, f"raw-{seq}-{i}-in-{k}")
             if isinstance(block, dict) and block.get("type") == "tool_result":
                 c = block.get("content")
                 if isinstance(c, str):
@@ -279,6 +291,64 @@ def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, 
                         if isinstance(v, str):
                             resp[k] = mask_str(v, f"gfr-{seq}-{i}-{k}")
     return m2
+
+
+def _cleared_raw(m: dict[str, Any]) -> str:
+    """v0.9: the wire form of a provider-native tool result AFTER it leaves
+    the window: same ids, same pairing, payload replaced by a placeholder
+    (client-side analog of Anthropic's clear_tool_uses context editing).
+    Non-result text blocks ride along; images inside results do not."""
+    m2 = copy.deepcopy(m)
+    content = m2.get("content")
+    if isinstance(content, list):
+        kept = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                block["content"] = CLEARED_TOOL_RESULT
+                kept.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("toolResult"), dict):
+                tr = block["toolResult"]  # Bedrock Converse
+                new_tr = {k: v for k, v in tr.items() if k in ("toolUseId", "status")}
+                new_tr["content"] = [{"text": CLEARED_TOOL_RESULT}]
+                kept.append({"toolResult": new_tr})
+            elif isinstance(block, dict) and block.get("type") in ("image", "image_url", "input_image", "document"):
+                continue
+            else:
+                kept.append(block)
+        m2["content"] = kept
+    if m2.get("type") == "function_call_output":
+        m2["output"] = CLEARED_TOOL_RESULT
+    if isinstance(m2.get("parts"), list):
+        parts = []
+        for part in m2["parts"]:
+            if not isinstance(part, dict):
+                parts.append(part)
+                continue
+            if isinstance(part.get("functionResponse"), dict):
+                fr = part["functionResponse"]
+                new_fr = {k: v for k, v in fr.items() if k in ("name", "id")}
+                new_fr["response"] = {"result": CLEARED_TOOL_RESULT}
+                parts.append({"functionResponse": new_fr})
+            elif any(k in part for k in ("inlineData", "fileData")):
+                continue
+            else:
+                parts.append(part)
+        m2["parts"] = parts
+    return _raw(m2)
+
+
+# Bedrock Converse marks tool blocks by KEY, not by "type"
+_BLOCK_KEYS = {"tool_use": "toolUse", "tool_result": "toolResult"}
+
+
+def _has_block(content: Any, btype: str) -> bool:
+    """True when a content list carries a `btype` block in Anthropic shape
+    ({"type": "tool_use"}) or Bedrock Converse shape ({"toolUse": {...}})."""
+    key = _BLOCK_KEYS.get(btype)
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and (b.get("type") == btype or (key is not None and key in b))
+        for b in content
+    )
 
 
 def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[str]) -> None:
@@ -316,11 +386,15 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
 
         if role_g in ("model", "assistant"):
             if structured:
+                has_call = any(isinstance(p, dict) and "functionCall" in p for p in parts)
                 m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
                 ap._add(  # noqa: SLF001
                     text or "(model action)",
                     SPAN_ASSISTANT,
-                    pinned=True,  # provider-native pair: masked, never dropped
+                    # v0.9: only a functionCall turn must stay (its response
+                    # is cleared, never dropped); other structured model
+                    # turns are ordinary curatable spans
+                    pinned=has_call,
                     extra_tokens=_eng.IMAGE_TOKENS * n_images,
                     meta={"raw_msg": _raw(m2), "provider_native": "gemini"},
                 )
@@ -337,12 +411,16 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         )
         if has_tool_resp:
             m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+            # v0.9: count what goes on the WIRE (the masked payload); the
+            # unmasked original is already archived by the mask
+            text = _gemini_parts_text(m2["parts"])
             ap._add(  # noqa: SLF001
                 text or "(empty tool result)",
                 SPAN_TOOL_RESULT,
-                pinned=True,  # provider-native pair: masked, never dropped
+                pinned=False,  # v0.9: curatable - CLEARED (not dropped) when it leaves
                 extra_tokens=_eng.IMAGE_TOKENS * n_images,
-                meta={"raw_msg": _raw(m2), "provider_native": "gemini"},
+                meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
+                      "provider_native": "gemini"},
             )
             return
         meta_g: dict[str, str] = {"provider_native": "gemini"}
@@ -350,7 +428,8 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         if structured:
             m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
             meta_g["raw_msg"] = _raw(m2)
-            pin = True  # images/structured payloads: verbatim, never dropped
+            # v0.9: images/code parts are curatable like any user turn (an
+            # old screenshot is exactly what should leave first)
         if text:
             low = text.lower()
             if any(p in low for p in protected_substrings):
@@ -379,14 +458,15 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         )
         return
     if mtype == "function_call_output":
-        out = m.get("output", "")
-        text = out if isinstance(out, str) else _content_str(out)
         m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+        out = m2.get("output", "")  # v0.9: the masked (wire) payload
+        text = out if isinstance(out, str) else _content_str(out)
         ap._add(  # noqa: SLF001
             text or "(empty tool output)",
             SPAN_TOOL_RESULT,
-            pinned=True,  # provider-native pair: masked, never dropped
-            meta={"raw_msg": _raw(m2), "provider_native": "responses"},
+            pinned=False,  # v0.9: CLEARED (never dropped) when it leaves the window
+            meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
+                  "provider_native": "responses"},
         )
         return
 
@@ -413,14 +493,18 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             )
             return
         if isinstance(content, (list, dict)):
-            # Anthropic-native assistant turn (tool_use blocks and/or text)
-            text = _extract_text(content)
+            # Anthropic-native assistant turn (tool_use blocks and/or text).
+            # v0.9: pinned ONLY when it carries tool_use blocks (their
+            # results are cleared in place, so the pair stays valid); a
+            # text/thinking-only turn is curatable like any assistant turn.
+            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+            text = _extract_text(m2.get("content"))
             ap._add(  # noqa: SLF001
                 text or "(assistant action)",
                 SPAN_ASSISTANT,
-                pinned=True,  # provider-native pair: masked, never dropped
+                pinned=_has_block(content, "tool_use"),
                 extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
-                meta={"raw_msg": _raw(m), "provider_native": "anthropic"},
+                meta={"raw_msg": _raw(m2), "provider_native": "anthropic"},
             )
             return
         if content:  # plain assistant text
@@ -440,10 +524,10 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         if isinstance(content, (list, dict)):
             m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
             meta["raw_msg"] = _raw(m2)
-            meta["provider_native"] = "anthropic"
-            pinned = True  # provider-native pair: masked, never dropped
-        else:
-            pinned = False  # plain string tool output: fully curatable
+            meta["provider_native"] = "openai"
+        # v0.9: curatable either way - a dropped result's call is answered
+        # by the emitter's archived placeholder, so pairing stays valid
+        pinned = False
         if extra:
             meta["msg_extra"] = json.dumps(extra)
         ap._add(  # noqa: SLF001
@@ -458,21 +542,41 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
     # -- user (the ONLY sniffable role - B1/D2) ---------------------------
     content = m.get("content")
     structured = isinstance(content, (list, dict))
-    text = _content_str(content)
+    if _has_block(content, "tool_result"):
+        # v0.9: an Anthropic tool_result turn is TOOL OUTPUT (untrusted):
+        # classed as a tool result (taint-checked, never sniffed, never the
+        # pending question), curatable, and CLEARED in place - never
+        # dropped - when it leaves the window, so tool_use pairing holds.
+        # Before v0.9 it was a pinned user turn: Anthropic-native agent
+        # loops got 0% savings and grew past any budget.
+        m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+        ap._add(  # noqa: SLF001
+            _extract_text(m2.get("content")) or "(empty tool result)",
+            SPAN_TOOL_RESULT,
+            pinned=False,
+            extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
+            meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
+                  "provider_native": "anthropic"},
+        )
+        return
+    text = _extract_text(content) if isinstance(content, list) else _content_str(content)
     meta: dict[str, str] = {}
     pin = False
     if structured:
+        # v0.9: plain content-part turns ([{"type": "text", ...}], images)
+        # round-trip verbatim but are curatable - they used to be pinned
+        # forever, so OpenAI content-part and Anthropic block transcripts
+        # could never shrink.
         m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
         meta["raw_msg"] = _raw(m2)
         meta["provider_native"] = "anthropic"
-        pin = True  # tool_result-in-user-turn: provider-native pair
     if text:
         low = text.lower()
         substrate_hit = any(p in low for p in protected_substrings)
         if substrate_hit:
             pin = True  # explicit user request: protect regardless of size
             meta["protected_substring"] = "true"
-        elif not structured and looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
+        elif looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
             # B1/D2: sniff only user turns; keep the user role; cap the pin.
             pin = True
             meta["sniffed"] = "constraint-like"
@@ -540,131 +644,194 @@ def to_messages(spans, merge_system: bool = False, api_safe: bool = True) -> lis
     return spans_to_messages(spans, merge_system=merge_system, api_safe=api_safe)
 
 
+def _msg_digest(m: Any) -> str:
+    try:
+        s = json.dumps(m, ensure_ascii=False, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        s = repr(m)
+    return hashlib.sha1(s.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+class MessageCurator:
+    """v0.9: incremental, stateful `curate_messages` - one per conversation.
+
+    `curate_messages` is stateless: every call replays the WHOLE history
+    with one curation cycle per message - O(n) cycles per call, O(n^2) over
+    a session (about 1.3 s per call at 800 messages on a laptop, every
+    turn). `MessageCurator` keeps the replay state between calls and only
+    ingests the messages appended since the last call, so each call costs
+    O(new messages). Output is byte-identical to `curate_messages` on the
+    same list (same deterministic replay, just not repeated).
+
+    If the caller edits history (the list is no longer an extension of what
+    was seen), it detects the divergence and replays from scratch -
+    correctness first, speed when possible.
+
+        mc = MessageCurator(token_budget=8000, merge_system=True)
+        while True:
+            curated, report = mc.curate(messages)   # before every model call
+            ...
+
+    Not thread-safe; use one instance per conversation.
+    """
+
+    def __init__(
+        self,
+        token_budget: int = 8192,
+        threshold: float | None = None,
+        keep_n: int = 6,
+        dedupe_at: float = 0.2,
+        protect_substrings: list[str] | None = None,
+        auto_readmit: bool = True,
+        merge_system: bool = False,
+        fail_open: bool = True,
+        **curator_kwargs: Any,
+    ) -> None:
+        if threshold is not None:  # legacy knob: only forwarded when set
+            curator_kwargs["threshold"] = threshold
+        self._cfg = dict(
+            token_budget=token_budget,
+            keep_n=keep_n,
+            dedupe_at=dedupe_at,
+            auto_readmit=auto_readmit,
+            **curator_kwargs,
+        )
+        self._cfg.setdefault("session_id", "curate_messages")
+        self.merge_system = merge_system
+        self.fail_open = fail_open
+        self._protect = [s.lower() for s in (protect_substrings or [])]
+        self.replays = 0  # full rebuilds (history edited / first call)
+        self._reset()
+
+    def _reset(self) -> None:
+        self.ap = Curator(**self._cfg)
+        self._digests: list[str] = []
+        self._gemini = False
+        self._last = None
+
+    @property
+    def curator(self) -> Curator:
+        """The live Curator (archive, ledger, stats) - e.g. for bind_tools."""
+        return self.ap
+
+    def curate(self, messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], "CurationReport"]:
+        try:
+            return self._curate(messages)
+        except Exception as exc:  # noqa: BLE001 - fail-open is the contract
+            self._reset()  # never keep half-ingested state
+            if not self.fail_open:
+                raise
+            rep = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+            rep.error = f"{type(exc).__name__}: {exc}"
+            rep.failed_open = True
+            return (list(messages) if isinstance(messages, list) else messages), rep
+
+    def _curate(self, messages):
+        if not messages:
+            return [], CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+        digests = [_msg_digest(m) for m in messages]
+        n = len(self._digests)
+        if n == 0 or n > len(digests) or digests[:n] != self._digests:
+            if n:
+                self._reset()
+            self.replays += 1
+            n = 0
+        report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
+        ap = self.ap
+        # deterministic replay: ingest one message, run one curation cycle.
+        # Span ids depend only on ingestion order, so the incremental path
+        # reproduces a full replay byte-for-byte (the stateless == stateful
+        # guarantee that keeps provider prompt caches valid).
+        for m, d in zip(messages[n:], digests[n:]):
+            if isinstance(m, dict) and _is_gemini_message(m):
+                self._gemini = True
+            _ingest_message(ap, m, self._protect)
+            self._last = ap.prepare()
+            self._digests.append(d)
+            report.dropped.extend(self._last.dropped)
+            report.elided.extend(self._last.elided)
+            report.re_admitted.extend(self._last.re_admitted)
+        rep = self._last
+
+        input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
+        report.input_tokens = input_tokens
+        report.output_tokens = rep.window_tokens
+        report.over_budget = rep.over_budget
+        report.protected = [
+            {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}
+            for s in ap.window.spans
+            if s.pinned or s.protected
+        ]
+        report.cache_hit_frac = ap.savings()["cache_hit_frac"]
+        report.cost_estimate = ap.cost_estimate()
+
+        from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
+
+        out = spans_to_messages(
+            ap.window.spans,
+            merge_system=self.merge_system,
+            api_safe=True,
+            dialect="gemini" if self._gemini else None,
+        )
+        if has_orphan_tool_message(out):  # invariant; keep the guarantee loud (not an assert: -O strips those)
+            raise RuntimeError("curated output broke tool-call pairing")
+        report.savings_frac = (
+            round(1.0 - report.output_tokens / input_tokens, 4) if input_tokens else 0.0
+        )
+        report.savings_frac = min(report.savings_frac, 0.9999)
+        return out, report
+
+
 def curate_messages(
     messages: list[dict[str, str]],
     token_budget: int = 8192,
-    threshold: float = 0.5,
+    threshold: float | None = None,
     keep_n: int = 6,
     dedupe_at: float = 0.2,
     protect_substrings: list[str] | None = None,
     auto_readmit: bool = True,
     merge_system: bool = False,
     fail_open: bool = True,
+    **curator_kwargs: Any,
 ) -> tuple[list[dict[str, str]], CurationReport]:
-    """Curate an OpenAI-style message list under a token budget (safe wrapper).
+    """Curate an OpenAI / Anthropic / Responses / Gemini message list under a
+    token budget. Returns (curated_messages, report).
 
-    Behavioral contract: see `_curate_messages_impl` (system/constraint
-    protection, drop->archive->retrieve, evidence re-admission, first-user
-    pinning, deterministic cache-stable replay, endpoint-safe output).
-    Returns (curated_messages, report).
+    Stateless: the whole list is replayed on every call. For a loop that
+    calls this before every model call, prefer `MessageCurator` (same
+    output, O(new messages) per call instead of O(history)).
 
-    P0-2.7 fail-open guard: curation must never break the caller's agent
-    loop. If anything raises (malformed messages, an exotic provider
-    shape, a bug), the ORIGINAL message list is returned unchanged and
-    `report.failed_open=True` with `report.error` set - the loop keeps
-    running on valid, if uncurated, input. Pass `fail_open=False` to
-    re-raise instead (tests, CI, debugging).
+    - System messages, the first user turn (the task statement), and
+      constraint-like USER text are pinned (tool and assistant text never
+      is - B1); `protect_substrings` pins USER turns containing any of the
+      given substrings (case-insensitive).
+    - Everything dropped is archived (or elided to head+error-lines+tail
+      with the full original archived); provider-native tool results are
+      cleared in place (pairing preserved), not dropped.
+    - When the latest user turn references values no longer in the window,
+      matching evidence is re-admitted just before it, inside a provenance
+      envelope (data, not instructions).
+    - Output is endpoint-safe: tool-call pairing holds in both directions.
+      For the Anthropic Messages API pass the result through
+      `split_system()` - the API takes `system=` separately.
+    - `threshold` is legacy (effective trigger = max(threshold,
+      compact_high)); tune `compact_high` / `compact_low` instead, passed
+      through `**curator_kwargs` with any other `Curator` option
+      (`compact_high`, `elide_above_frac`, `taint_all_tool_output`, ...).
+
+    P0-2.7 fail-open guard: on any exception the ORIGINAL list comes back
+    with `report.failed_open=True` and `report.error` set. Note the
+    original list may itself exceed your model's context window - check
+    `failed_open` and alert on it. `fail_open=False` re-raises.
     """
-    try:
-        return _curate_messages_impl(
-            messages, token_budget, threshold, keep_n, dedupe_at,
-            protect_substrings, auto_readmit, merge_system,
-        )
-    except Exception as exc:  # noqa: BLE001 - fail-open is the contract
-        if not fail_open:
-            raise
-        rep = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
-        rep.error = f"{type(exc).__name__}: {exc}"
-        rep.failed_open = True
-        return (list(messages) if isinstance(messages, list) else messages), rep
-
-
-def _curate_messages_impl(
-    messages: list[dict[str, str]],
-    token_budget: int = 8192,
-    threshold: float = 0.5,
-    keep_n: int = 6,
-    dedupe_at: float = 0.2,
-    protect_substrings: list[str] | None = None,
-    auto_readmit: bool = True,
-    merge_system: bool = False,
-) -> tuple[list[dict[str, str]], CurationReport]:
-    """Curate an OpenAI-style message list under a token budget.
-
-    System messages and constraint-like USER text are protected (tool and
-    assistant text never is - B1); everything dropped is archived (or
-    elided to head+tail excerpts with the full original archived); when
-    the last user message references values that are no longer in the
-    window, matching evidence is re-admitted. The first user turn (the
-    task statement) is pinned so the goal cannot age out (B4).
-
-    T5b/P0-3.2 deterministic replay: the message list is processed in
-    order with one curation cycle per message. Because every decision at
-    message t depends only on messages <= t, this replay is byte-identical
-    to feeding the same messages to a stateful `Curator` one at a time,
-    and consecutive calls on a growing history share their output prefix
-    up to the last compaction event - the property that keeps provider
-    prompt caches valid (a fresh single-pass compaction on every call
-    destroyed ~70-85% of the reusable prefix and could turn token savings
-    into cost increases under strong caching).
-
-    The returned message list is endpoint-safe by construction: tool-call
-    pairing survives in both directions (orphaned results are demoted to
-    `user` with a `[tool result]` prefix; unanswered calls get a
-    placeholder answer), provider-native payloads round-trip verbatim,
-    and `merge_system=True` produces the single-system-message shape the
-    Anthropic-native API requires.
-
-    Returns (curated_messages, report).
-    """
-    if not messages:
-        return [], CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
-
-    ap = Curator(
+    return MessageCurator(
         token_budget=token_budget,
         threshold=threshold,
         keep_n=keep_n,
         dedupe_at=dedupe_at,
+        protect_substrings=protect_substrings,
         auto_readmit=auto_readmit,
-        session_id="curate_messages",
-    )
-
-    protected_substrings = [s.lower() for s in (protect_substrings or [])]
-
-    # deterministic replay: ingest one message, run one curation cycle,
-    # repeat. Span ids depend only on ingestion order, so replaying a
-    # longer history reproduces the shorter replay byte-for-byte up to
-    # the new messages (the stateless == stateful guarantee).
-    report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
-    rep = None
-    for m in messages:
-        _ingest_message(ap, m, protected_substrings)
-        rep = ap.prepare()
-        report.dropped.extend(rep.dropped)
-        report.elided.extend(rep.elided)
-        report.re_admitted.extend(rep.re_admitted)
-
-    # T7 honesty: the counterfactual is every token ever ingested, with
-    # each distinct text counted once (facts() re-declaring an ingested
-    # sentence must not inflate the baseline).
-    input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
-    report.input_tokens = input_tokens
-    report.output_tokens = rep.window_tokens
-    report.over_budget = rep.over_budget
-    report.protected = [
-        {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}
-        for s in ap.window.spans
-        if s.pinned or s.protected
-    ]
-    report.cache_hit_frac = ap.savings()["cache_hit_frac"]
-    report.cost_estimate = ap.cost_estimate()
-
-    from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
-
-    out = spans_to_messages(ap.window.spans, merge_system=merge_system, api_safe=True)
-    assert not has_orphan_tool_message(out)  # invariant; keep the guarantee loud
-    report.savings_frac = (
-        round(1.0 - report.output_tokens / input_tokens, 4) if input_tokens else 0.0
-    )
-    report.savings_frac = min(report.savings_frac, 0.9999)
-    return out, report
+        merge_system=merge_system,
+        fail_open=fail_open,
+        **curator_kwargs,
+    ).curate(messages)

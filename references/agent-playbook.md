@@ -89,6 +89,44 @@ key facts, and the constraints - the same invariants `curate_messages`
 enforces mechanically (pinned task, protected constraints, archived
 evidence).
 
+## Rule 7: budget for quality, not capacity
+
+A context that fits is not a context that works: model reliability drops
+as input grows, well before the window is full, and drops faster when the
+context holds near-miss distractors (Chroma "context rot", 2025). Act
+before you hit the limit - distill, offload to notes, or hand off - and
+remove stale tool output that resembles the current question (old test
+runs, earlier versions of the same file).
+
+## Rule 8: make constraints explicit, and re-state them after compaction
+
+Compaction erases in-context policies and the agent then does what it had
+refused (arXiv:2606.22528, "governance decay"); soft organizational rules
+decay far more than hard safety norms, and implicit rules cannot be
+protected at all. So:
+
+- Write every rule the user gives as an explicit line in `TASK.md` /
+  the handoff `## Do not` section, in the user's words.
+- Put durable rules in the project's instruction file (e.g. `CLAUDE.md`)
+  rather than only in chat, so they do not depend on the conversation
+  surviving compaction.
+- After any compaction or summary, re-read the constraints list before
+  the next consequential action.
+
+## Rule 9: keep the prefix stable
+
+Prompt caching makes a stable prefix ~10x cheaper to re-send. Do not put
+timestamps or counters at the top of prompts; keep serialization
+deterministic (sorted keys); avoid adding or removing tools mid-session;
+append rather than rewrite earlier turns.
+
+## Rule 10: update notes incrementally, don't rewrite them
+
+Repeatedly rewriting one summary erodes detail with every pass ("context
+collapse", ACE, arXiv:2510.04618). Keep `NOTES.md` as an append-mostly
+ledger of facts and decisions; edit individual lines when a fact changes,
+and only consolidate deliberately.
+
 ## When to graduate to the runtime
 
 Apply this playbook by hand while your loop is small. When the loop is

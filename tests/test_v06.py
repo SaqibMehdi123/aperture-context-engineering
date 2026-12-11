@@ -139,8 +139,13 @@ def test_b1_unanswered_tool_call_gets_placeholder_answer():
     # integration level: dedupe drops the older near-duplicate tool result
     # while its assistant tool_calls turn stays in the window
     shared = "status ok quota 100 percent used 42 percent region eu-1 tenant acme "
+    # v0.9: pre-0.9 this config never compacted (threshold=0.5 silently
+    # overrode compact_high=0.001), so dedupe never ran and the test passed
+    # vacuously. Now the budget is sized after ingest so compaction fires
+    # (used ~ 0.8 of budget) while the low-water mark leaves keep_recent
+    # nothing to cut: only dedupe removes anything.
     ap = Curator(token_budget=8000, dedupe_at=0.01, session_id="b1c",
-                 pin_first_user=False, compact_high=0.001, compact_low=0.0)
+                 pin_first_user=False, compact_high=0.72, compact_low=0.67)
     ap.system("sys")
     from aperture_lite.engine import SPAN_TOOL_RESULT
     ap._add("Calling check({})", SPAN_ASSISTANT, meta={"msg_extra": json.dumps(
@@ -151,10 +156,12 @@ def test_b1_unanswered_tool_call_gets_placeholder_answer():
     ap._add("Calling check({})", SPAN_ASSISTANT, meta={"msg_extra": json.dumps(
         {"tool_calls": [{"id": "call_10", "type": "function",
                          "function": {"name": "check", "arguments": "{}"}}]})})
-    ap._add(shared + "value 9", SPAN_TOOL_RESULT,
+    ap._add(shared + "value 7", SPAN_TOOL_RESULT,  # exact duplicate result
             meta={"msg_extra": json.dumps({"tool_call_id": "call_10"})})
     ap.ingest("summarize", role="user")
-    ap.prepare()
+    ap.token_budget = ap.window.token_budget = int(ap.window.total_tokens() / 0.8)
+    rep = ap.prepare()
+    assert any(d["op"] == "dedupe" for d in rep.dropped), "dedupe must actually run"
     msgs = ap.context_messages()
     assert not has_orphan_tool_message(msgs)
     tool_ids = {m.get("tool_call_id") for m in msgs if m.get("role") == "tool"}
@@ -365,9 +372,13 @@ def test_b5_description_honest_and_bounded():
     desc = m.group(1)
     assert len(desc) <= 1000, f"description is {len(desc)} chars (limit 1024, target <=1000)"
     low = desc.lower()
-    assert "synthetic" in low or "measured on" in low, (
-        "the description must qualify the claim as measured, not field-proven"
-    )
+    # v0.9: any numeric claim must be qualified as measured on the synthetic
+    # suite; the description must also say what the skill is NOT
+    if re.search(r"\d+\s*%", desc):
+        assert "synthetic" in low or "measured on" in low, (
+            "a numeric claim in the description must be qualified as measured, not field-proven"
+        )
+    assert "not a prompt-injection defense" in low
 
 
 # ---------------------------------------------------------------- D1
@@ -377,12 +388,17 @@ def test_d1_dedupe_keeps_differing_values():
         "statement period 2026-10-01 to 2026-10-31 currency PKR "
         "account holder SAQIB MEHDI status active "
     )
+    # v0.9: sized so compaction (and therefore dedupe) really runs - the
+    # pre-0.9 config never compacted, so this test could not fail
     ap = Curator(token_budget=8000, dedupe_at=0.01, session_id="d1",
-                 pin_first_user=False, compact_high=0.001, compact_low=0.0)
+                 pin_first_user=False, compact_high=0.72, compact_low=0.67)
     ap.system("sys")
     ap.ingest(boiler + "balance 50000", role="tool")
     ap.ingest(boiler + "balance 61000", role="tool")
-    ap.prepare()
+    ap.ingest(boiler + "balance 61000", role="tool")  # exact duplicate: must collapse
+    ap.token_budget = ap.window.token_budget = int(ap.window.total_tokens() / 0.8)
+    rep = ap.prepare()
+    assert any(d["op"] == "dedupe" for d in rep.dropped), "dedupe must actually run"
     balances = [s.content for s in ap.window.spans if "balance" in s.content]
     assert any("50000" in b for b in balances), "older differing balance must survive"
     assert any("61000" in b for b in balances), "newer balance must survive"
