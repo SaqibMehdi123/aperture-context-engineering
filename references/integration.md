@@ -6,6 +6,7 @@ the window immediately before each model call.
 
 ## Contents
 
+- Pattern 0: wrap the SDK client (one line)
 - Pattern 1: OpenAI-style messages loop (the most common shape)
 - Pattern 2: stateful loop with the Curator (full observability)
 - Pattern 3: tool-calling loops with function results
@@ -17,6 +18,43 @@ the window immediately before each model call.
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
 - Choosing knobs
+
+## Pattern 0: wrap the SDK client (one line)
+
+```python
+from openai import OpenAI, AsyncOpenAI
+from anthropic import Anthropic
+from aperture_lite import wrap_openai, wrap_anthropic
+
+client = wrap_openai(OpenAI(), token_budget=24_000, taint_all_tool_output=True)
+client.chat.completions.create(model=MODEL, messages=messages)   # curated
+client.responses.create(model=MODEL, input=items)                # curated (list input)
+
+aclient = wrap_openai(AsyncOpenAI(), token_budget=24_000)        # async works the same
+await aclient.chat.completions.create(model=MODEL, messages=messages)
+
+claude = wrap_anthropic(Anthropic(), token_budget=24_000)
+claude.messages.create(model=MODEL, system=SYSTEM, messages=messages, max_tokens=1024)
+with claude.messages.stream(model=MODEL, system=SYSTEM, messages=messages, max_tokens=1024) as s:
+    ...
+
+r = client.aperture.last_report     # savings_frac, over_budget, failed_open, error
+```
+
+- The wrappers are duck-typed proxies with no SDK import. They work with
+  any client of the same shape (Azure, Groq, Together, DeepSeek, vLLM,
+  Ollama's OpenAI endpoint, Anthropic on Bedrock or Vertex).
+- Only the methods above are curated. Every other attribute
+  (`client.models`, `client.beta`, ...) passes through untouched.
+- Anthropic `system=` is sent exactly as you passed it, so `cache_control`
+  blocks are preserved. Its text is counted against the budget, and
+  `last_report.over_budget` tells you when the system prompt alone leaves
+  no room.
+- Each wrapper owns one `MessageCurator`, which is incremental when the
+  history only grows. Use one wrapped client per conversation, or call
+  `client.aperture.use(MessageCurator(...))` to switch.
+- For archive recall, combine with
+  `bind_tools(client.aperture.curator.curator)` (Mode 3).
 
 ## Pattern 1: OpenAI-style messages loop (the most common shape)
 

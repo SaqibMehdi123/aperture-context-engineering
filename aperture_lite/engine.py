@@ -1,8 +1,8 @@
 """aperture_lite.engine -- the context-engineering runtime.
 
-A compact, dependency-free port of the Aperture context-engineering runtime
-(the project dossier's Section 7 architecture, distilled to what makes a
-measurable difference in real agent sessions):
+A compact, dependency-free context-engineering runtime, reduced to the
+parts that make a measurable difference in real agent sessions (design
+notes: references/architecture.md):
 
 - Window/Span model with span classes and a token budget (spec 7.3)
 - Guardrail + protected classes: governance content (constraints, facts,

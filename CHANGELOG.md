@@ -1,5 +1,67 @@
 # Changelog
 
+## Unreleased
+
+## 0.10.0 - open source
+
+Aperture is now MIT-licensed open source. This release makes it easy to
+adopt, to verify on real models and to contribute to.
+
+### Adopt in one line
+
+- `wrap_openai(client, **options)` and `wrap_anthropic(client, **options)`
+  are duck-typed client wrappers. They curate OpenAI `chat.completions.create`
+  and `responses.create` (list input), and Anthropic `messages.create` and
+  `messages.stream`, for sync and async clients. Everything else passes
+  through. Anthropic `system=` is sent verbatim, so `cache_control` is
+  preserved, and is counted against the budget. `client.aperture` exposes
+  the curator, `last_report` and `use()`.
+- The `aperture` command (`pip install` adds it; `python -m aperture_lite`
+  also works):
+  - `aperture audit` (formerly `scripts/audit_transcript.py`, which is now a
+    shim). `--tail-share` now actually reaches the curator; it was ignored
+    before.
+  - `aperture validate` runs the strict shape and tool-pairing lint and
+    exits 1 when the transcript is invalid.
+  - `aperture version`.
+- Packaging: `aperture-lite` on setuptools, an SPDX `MIT` license, a
+  `py.typed` marker, project URLs and Python 3.10-3.13 classifiers.
+- Claude Code plugin marketplace: `.claude-plugin/marketplace.json`
+  (`/plugin marketplace add SaqibMehdi123/aperture-context-engineering`).
+
+### Verify on a real model
+
+- `bench/live_bench.py` runs the eval's task families against a real model
+  under four policies: full history, naive truncation, observation masking
+  and Aperture. Token counts are the ones the provider bills. It speaks
+  OpenAI-compatible Chat Completions (OpenAI, Groq, OpenRouter, Ollama,
+  vLLM, ...) and the Anthropic Messages API over the standard library's
+  HTTP. Without `--yes` it sends nothing, and `--dry-run` is offline.
+
+### Contribute
+
+- MIT `LICENSE`; the EULA is removed.
+- New `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1)
+  and `ROADMAP.md`. `SECURITY.md` now uses private GitHub advisories and
+  defines what is in scope. `SUPPORT.md` points to Discussions.
+- Issue templates: fixed the broken contact links and added a
+  "live benchmark result" template. Added a PR template with the
+  verification checklist.
+- CI on Python 3.10-3.13 plus Windows and macOS: tests, the eval (fails on
+  any `FAIL` row), the bench dry run, a CLI smoke test, and a build plus
+  clean-wheel install. The release workflow publishes to PyPI through
+  trusted publishing on `v*` tags.
+
+### Docs
+
+- The README is rewritten for open source: install, one-line wrappers, an
+  honest comparison with truncation, observation masking and Anthropic
+  context editing, and a call for live benchmark results.
+- Notes that referred to an unpublished parent project are reframed as
+  design history; `bench/live_bench.py` replaces them as the reproducible
+  evidence.
+- Tests: `tests/test_v010.py` adds 25 tests (208 total).
+
 ## 0.9.0 - architecture review: native-provider savings, provenance, honest claims
 
 An end-to-end review of the runtime, the eval and the skill text. Every

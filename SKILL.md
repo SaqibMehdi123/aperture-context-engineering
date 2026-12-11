@@ -29,17 +29,23 @@ first; open the `references/` files only when a step points there.
 | --- | --- |
 | You can't change code (e.g. you ARE the agent in Claude Code) | Follow `references/agent-playbook.md` |
 | You want numbers before touching a loop | Mode 4 - audit a transcript |
+| Code calls an OpenAI or Anthropic SDK client directly | Mode 1, one line: `wrap_openai(client)` / `wrap_anthropic(client)` |
 | A loop that sends a `messages` list each call | Mode 1 - `MessageCurator` |
 | You own the loop and want probes, ledger, checkpoints | Mode 2 - `Curator` |
 | The model should fetch old evidence itself | Mode 3 - `archive_search` tool (combine with 1 or 2) |
 | Short sessions, strong prompt caching, nothing overflows | Probably nothing: full history is often cheapest (measure with `cost_estimate()`) |
 | Anthropic API and you only need old tool results cleared | Compare the provider's server-side context editing first (`references/integration.md`, Pattern 6) |
 
+Install the runtime into the user's project (stdlib-only, MIT):
+`pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering`
+(or, from this skill directory, `pip install -e .`). This adds the `aperture`
+command too.
+
 Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 183 tests
+python -m pytest tests/ -q            # 208 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -48,6 +54,18 @@ If the eval prints any `FAIL`, stop and report it - never tune the suite to
 pass. `LIMIT` rows are documented limitations, not failures.
 
 ## Mode 1 - curate a message list before every call (most common)
+
+Shortest path - wrap the SDK client (sync or async; other methods pass through):
+
+```python
+from aperture_lite import wrap_openai, wrap_anthropic
+client = wrap_openai(OpenAI(), token_budget=24_000, taint_all_tool_output=True)
+client = wrap_anthropic(Anthropic(), token_budget=24_000)   # system= sent verbatim, counted in budget
+client.aperture.last_report                                 # savings_frac, over_budget, failed_open
+```
+
+One wrapped client per conversation (or `client.aperture.use(curator)`).
+Explicit form, for any loop:
 
 ```python
 from aperture_lite import MessageCurator, split_system
@@ -129,7 +147,8 @@ references; the tool covers what the *model* decides it needs.
 ## Mode 4 - audit before changing anything
 
 ```bash
-python scripts/audit_transcript.py session.jsonl --budget 4000 [--json]
+aperture audit session.jsonl --budget 4000 [--json]   # or: python scripts/audit_transcript.py ...
+aperture validate session.jsonl                       # strict shape / tool-pairing lint
 ```
 
 Prints context-health checks (overflow risk, tool-output share, CJK
@@ -219,6 +238,7 @@ outside the model. Details and recommended layering:
 | `references/agent-playbook.md` | managing context by hand (no library) |
 | `references/architecture.md` | how the runtime works, design history |
 | `references/live-findings.md` | the recorded live-model failures behind the design |
+| `bench/live_bench.py` | measuring on a REAL model (provider-billed tokens; `--dry-run` is free) |
 | `results/eval-report.md` | full measured tables (synthetic tasks, stub models) |
 
 Measured on the bundled deterministic suite (10 task families, 6 languages,

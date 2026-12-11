@@ -339,7 +339,7 @@ def has_orphan_tool_message(messages: list[dict[str, Any]]) -> bool:
 
 # --------------------------------------------------------------------------
 # P0-2.6: transcript validation as a public helper. The internals existed
-# for curation; buyers also need a standalone lint for transcripts that
+# for curation; users also need a standalone lint for transcripts that
 # arrive from OTHER tools (hand-rolled truncation loops, exports, agents).
 # --------------------------------------------------------------------------
 _VALID_ROLES = {"system", "developer", "user", "assistant", "tool", "function"}

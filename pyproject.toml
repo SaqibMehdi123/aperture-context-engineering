@@ -1,30 +1,59 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aperture-lite"
-version = "0.9.0"
-description = "Context engineering for AI agents: guardrailed truncation, a searchable archive, in-span elision, and evidence re-admission. Multilingual (CJK, Arabic/Urdu, Devanagari, Cyrillic, accented Latin) and endpoint-safe. Aperture distillation."
+version = "0.10.0"
+description = "Guardrailed context curation for LLM agents: pinned constraints, a searchable drop-archive, evidence re-admission, tool-result clearing, cache-friendly compaction. Stdlib-only; OpenAI, Anthropic, Gemini, Bedrock, Ollama shapes."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Proprietary (source-available for evaluation; see LICENSE and LICENSE-EULA.md)" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Saqib Mehdi" }]
-keywords = ["llm", "agents", "context-window", "token-savings", "context-engineering", "multilingual", "arabic", "urdu", "hindi", "spanish", "cjk"]
+keywords = [
+    "llm", "agents", "context-window", "context-engineering", "token-savings",
+    "prompt-caching", "anthropic", "openai", "gemini", "claude-code", "agent-skills",
+    "multilingual",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "License :: Other/Proprietary License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries",
+    "Typing :: Typed",
+    "Natural Language :: English",
     "Natural Language :: Chinese (Simplified)",
     "Natural Language :: Arabic",
     "Natural Language :: Hindi",
     "Natural Language :: Urdu",
     "Natural Language :: Spanish",
-    "Natural Language :: English",
 ]
+dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 
+[project.scripts]
+aperture = "aperture_lite.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/SaqibMehdi123/aperture-context-engineering"
+Documentation = "https://github.com/SaqibMehdi123/aperture-context-engineering#readme"
+Issues = "https://github.com/SaqibMehdi123/aperture-context-engineering/issues"
+Changelog = "https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CHANGELOG.md"
+
 [tool.setuptools]
 packages = ["aperture_lite"]
+
+[tool.setuptools.package-data]
+aperture_lite = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

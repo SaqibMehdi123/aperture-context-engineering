@@ -16,7 +16,8 @@ What the docs/README said should happen.
 
 - OS:
 - Python version (`python --version`):
-- Skill version (from CHANGELOG.md in your download):
+- aperture_lite version (`aperture version`):
+- Provider / SDK and model (if relevant):
 
 **Reproduction**
 
@@ -27,5 +28,5 @@ Paste the smallest script or transcript that reproduces the issue.
 **Audit output (if integration-related)**
 
 ```
-Output of: python scripts/audit_transcript.py <your-transcript> --json
+Output of: aperture audit <your-transcript> --json
 ```

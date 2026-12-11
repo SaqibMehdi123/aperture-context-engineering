@@ -1,8 +1,7 @@
 """run_eval.py -- the deterministic proof suite for the aperture_lite skill.
 
-Mirrors the parent Aperture project's P2 offline suite (task families x
-arms, uniform loop, exact grading) so the skill's claims are measured, not
-asserted - now with five languages spanning five scripts: English (Latin),
+Task families x context-policy arms, a uniform loop and exact grading,
+so the skill's claims are measured, not asserted - now with five languages spanning five scripts: English (Latin),
 Chinese (Han), Spanish (accented Latin), Arabic and Urdu (Arabic script,
 RTL), and Hindi (Devanagari). Everything runs offline in seconds: the
 models are deterministic stand-ins whose failure behaviors are calibrated
@@ -1017,7 +1016,7 @@ def wire_shape_check() -> dict:
     """P0-5.2: drive the REAL adapter (curate_messages) over provider-native
     and damaged transcripts, and grade wire validity mechanically. The task
     families run a span-level simulation; this check exercises the actual
-    wire path a buyer integrates: Anthropic-native blocks, OpenAI
+    wire path an integrator uses: Anthropic-native blocks, OpenAI
     tool_calls pairing, hand-truncation damage, merge_system, fail-open."""
     out: dict[str, Any] = {"checks": [], "ok": True}
 

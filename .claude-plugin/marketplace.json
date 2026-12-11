@@ -1,0 +1,21 @@
+{
+  "name": "aperture-context",
+  "description": "Context engineering for AI agents: keep the task and constraints, archive what you drop, re-admit evidence before the model answers.",
+  "owner": {
+    "name": "Saqib Mehdi",
+    "url": "https://github.com/SaqibMehdi123"
+  },
+  "plugins": [
+    {
+      "name": "aperture-context-engineering",
+      "source": "./",
+      "description": "Guardrailed context curation for LLM agent loops, plus a no-code playbook for managing an agent's own context.",
+      "version": "0.10.0",
+      "license": "MIT",
+      "homepage": "https://github.com/SaqibMehdi123/aperture-context-engineering",
+      "repository": "https://github.com/SaqibMehdi123/aperture-context-engineering",
+      "keywords": ["context-engineering", "agents", "token-savings", "prompt-caching", "compaction"],
+      "category": "development"
+    }
+  ]
+}
