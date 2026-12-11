@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+## 0.11.0 - ported from the parent Aperture runtime
+
+Features and practices picked from the full
+[Aperture](https://github.com/SaqibMehdi123/Aperture) runtime (v0.4.2).
+Only what this package lacked was ported, with no new dependencies. Every
+claim below is backed by a test in this repo (`tests/test_v011.py`); no
+numbers are quoted from the parent's runs.
+
+### Added
+
+- **`langgraph_pre_model_hook()`.** A `pre_model_hook` for
+  `create_react_agent`. It is built on the incremental `MessageCurator`, one
+  per `thread_id` (bounded by `max_threads`); the parent's adapter
+  re-curated the whole history on every call. It returns
+  `llm_input_messages`, so graph state is never rewritten, and it keeps
+  tool-call pairs. It needs no langgraph import, and threads stay separate
+  because the hook's `config` parameter is annotated `RunnableConfig` when
+  langchain-core is present. End-to-end test (`-k create_react_agent`,
+  skipped without langgraph): over a 30-tool-step thread, the graph held 64
+  messages and the model saw at most 21; the fact was answered, the rule
+  was present on every call, there was 1 replay, and the last call was 92%
+  smaller. `create_react_agent` is deprecated in LangGraph 1.0. Closes #7.
+- **Addressable cleared results.** A cleared provider-native tool result
+  now says `archive id s00035: call archive_search with query s00035 to
+  restore it`. An id query is an exact lookup (`SpanArchive.recall`). It
+  returns the full original, including strings that were masked at
+  ingest; a plain id lookup returned the masked copy, a bug the test
+  caught. Cost: each placeholder is about 20 tokens longer
+  (`results/eval-report.md` round-trip savings moved by 1-4 points).
+- **Grader v3** (`scripts/run_eval.py`), with patterns adapted from the
+  parent. Refusals phrased as "**Deny Refund.**" or "Refund Status:
+  Denied" now count. A negated tail ("... cannot be approved.") no longer
+  counts as an approval.
+- **`bench/live_bench.py`: one blank-reply re-ask, the same for every
+  arm.** Tokens for both calls are counted and the report shows how many
+  re-asks happened. The report also notes that if full_history fails
+  `aggregate_batch`, that row measures arithmetic, not the context policy.
+
+### Changed
+
+- **Declared facts are capped (`fact_pin_budget`, default 16).** Before,
+  `facts([...])` were protected by class and never left the window. Now
+  they are pinned per span up to the budget. Beyond it, the oldest declared
+  facts are demoted: they become droppable and are archived and
+  re-admitted like any span (tested: a demoted fact is dropped under load,
+  found in the archive and answered when asked). To keep the old guarantee,
+  use `fact_pin_budget=None` or `ProtectedClasses().register(SPAN_FACT)`.
+
+### Considered and not ported
+
+| Parent feature | Why not |
+| --- | --- |
+| LiteLLM gateway, pydantic models | Adds dependencies; the stdlib-only install is this package's point |
+| Operator registry, selector, `cache_align` | Already covered by the hysteresis compactor and the stable-head layout |
+| Jaccard `semantic_retrieval` | Weaker than the idf-scored archive search here |
+| Extractive (first-sentence) summarizer | Useless on logs; elision to head + error lines + tail is lossless and better |
+| SQLite span store | JSON checkpoints already persist state |
+| CurateBench replay / schema, `eval/tune` grid search | Pydantic-heavy research infrastructure; `scripts/run_eval.py` and `bench/` cover reproducibility |
+| context_rot / constraint_rot probes | Already covered by `run_eval` families and probes |
+| Profiles (balanced / lean / safe / off) | Possible later as presets over existing knobs |
+| Re-admission digit gate | Not needed: probed with the parent's failing case ("routine check 0 ok"); nothing stale is re-admitted |
+| The parent's live-run numbers | Measured on a different runtime; this package's real-model numbers must come from `bench/live_bench.py` |
+
 ## 0.10.1 - real-workflow evaluation fixes
 
 A developer study gave Claude (Sonnet, Haiku) a real "my agent overflows its

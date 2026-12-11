@@ -34,12 +34,13 @@ incremental speed-up - wrap one client per conversation, or pass your own
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, Callable
 
 from aperture_lite.adapters import CurationReport, MessageCurator
 from aperture_lite.emit import _sys_text, split_system
 
-__all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle"]
+__all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook"]
 
 
 class ApertureHandle:
@@ -160,3 +161,100 @@ def wrap_anthropic(client: Any, *, curator: MessageCurator | None = None, **opti
     `bind_tools(client.aperture.curator.curator)` +
     `tools.anthropic_tool_schema()` to give the model archive recall."""
     return _AnthropicClient(client, ApertureHandle(curator or MessageCurator(**options)))
+
+
+# -- LangGraph -----------------------------------------------------------------
+_LC_ROLE = {"human": "user", "ai": "assistant", "system": "system", "tool": "tool"}
+
+
+def _lc_to_dict(message: Any) -> dict[str, Any]:
+    """LangChain message object (or dict) -> OpenAI-style dict, pairing intact."""
+    if isinstance(message, dict):
+        if "role" in message:
+            return message
+        mtype, content = message.get("type"), message.get("content", "")
+        extra = message
+    else:
+        mtype, content = getattr(message, "type", None), getattr(message, "content", "")
+        extra = None
+    role = _LC_ROLE.get(str(mtype), "user")
+    get = (lambda k, d=None: extra.get(k, d)) if extra is not None else (lambda k, d=None: getattr(message, k, d))
+    out: dict[str, Any] = {"role": role, "content": content if content is not None else ""}
+    if role == "assistant":
+        calls = get("tool_calls") or []
+        if calls:
+            out["tool_calls"] = [{
+                "id": c.get("id"), "type": "function",
+                "function": {"name": c.get("name"),
+                             "arguments": json.dumps(c.get("args") or {}, ensure_ascii=False)},
+            } for c in calls]
+            if out["content"] == "":
+                out["content"] = None
+    elif role == "tool":
+        out["tool_call_id"] = get("tool_call_id")
+        if get("name"):
+            out["name"] = get("name")
+    return out
+
+
+def _thread_id(config: Any) -> str:
+    """LangGraph RunnableConfig -> thread_id, without importing langgraph."""
+    if not config:
+        return "default"
+    conf = config.get("configurable") if hasattr(config, "get") else getattr(config, "configurable", None)
+    if not conf:
+        return "default"
+    tid = conf.get("thread_id") if hasattr(conf, "get") else getattr(conf, "thread_id", None)
+    return str(tid) if tid else "default"
+
+
+def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Callable[..., dict[str, Any]]:
+    """A `pre_model_hook` for LangGraph's `create_react_agent` (or any node
+    that feeds a model): curates the thread's messages before each model call.
+
+        from langgraph.prebuilt import create_react_agent
+        from aperture_lite import langgraph_pre_model_hook
+
+        hook = langgraph_pre_model_hook(token_budget=24_000, taint_all_tool_output=True)
+        agent = create_react_agent(model, tools, pre_model_hook=hook)
+        agent.invoke({"messages": [...]}, {"configurable": {"thread_id": "t1"}})
+        hook.last_report.savings_frac
+
+    Returns `{"llm_input_messages": curated}`, so the graph's stored history
+    is never rewritten - only what the model sees this call is curated.
+    One incremental `MessageCurator` per `thread_id` (`hook.curator_for(tid)`);
+    `options` are MessageCurator/Curator arguments. Tool calls and tool
+    results keep their ids, so pairs stay valid. No langgraph/langchain
+    import: messages are duck-typed and returned as OpenAI-style dicts,
+    which LangChain chat models accept."""
+    curators: dict[str, MessageCurator] = {}
+
+    def curator_for(thread_id: str = "default") -> MessageCurator:
+        if thread_id not in curators:
+            if len(curators) >= max_threads:            # bounded memory: evict oldest thread
+                curators.pop(next(iter(curators)))
+            curators[thread_id] = MessageCurator(**options)
+        return curators[thread_id]
+
+    def hook(state: Any, config: Any = None) -> dict[str, Any]:
+        messages = state.get("messages") if hasattr(state, "get") else getattr(state, "messages", None)
+        msgs = [_lc_to_dict(m) for m in (messages or [])]
+        if not msgs:
+            return {"llm_input_messages": msgs}
+        curated, report = curator_for(_thread_id(config)).curate(msgs)
+        hook.last_report = report  # type: ignore[attr-defined]
+        return {"llm_input_messages": curated}
+
+    hook.last_report = None  # type: ignore[attr-defined]
+    hook.curator_for = curator_for  # type: ignore[attr-defined]
+    hook.threads = curators  # type: ignore[attr-defined]
+    # LangGraph passes the RunnableConfig (and so the thread_id) only to a
+    # node whose `config` parameter is annotated RunnableConfig. Set it when
+    # langchain is present; without it every thread would share one curator.
+    try:
+        from langchain_core.runnables import RunnableConfig
+    except ImportError:  # pragma: no cover - not a LangGraph environment
+        pass
+    else:
+        hook.__annotations__ = {**hook.__annotations__, "config": RunnableConfig}
+    return hook

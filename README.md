@@ -65,7 +65,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 215 tests
+python -m pytest -q               # 239 tests
 ```
 
 ### As a Claude Code plugin
@@ -119,7 +119,9 @@ replay it, which makes it 11-12x faster per turn on long sessions.
 
 `bind_tools(curator)` gives the model an `archive_search` tool, with an
 OpenAI schema and `anthropic_tool_schema()`. Recalled spans come back inside
-a provenance envelope and keep their taint.
+a provenance envelope and keep their taint. A cleared tool result names its
+archive id (`archive id s00035`), and searching for that id returns that
+exact output in full.
 
 ### 4. Audit a transcript before changing any code
 
@@ -127,6 +129,25 @@ a provenance envelope and keep their taint.
 aperture audit session.jsonl --budget 8000     # what the policy would save + context-health lint
 aperture validate session.jsonl                # strict tool-call pairing / shape check
 ```
+
+### 5. LangGraph
+
+```python
+from langgraph.prebuilt import create_react_agent
+from aperture_lite import langgraph_pre_model_hook
+
+hook = langgraph_pre_model_hook(token_budget=24_000, taint_all_tool_output=True)
+agent = create_react_agent(model, tools, pre_model_hook=hook, checkpointer=saver)
+```
+
+The graph keeps its full history; only what the model sees on each call is
+curated (one incremental curator per `thread_id`). In the end-to-end test
+(`tests/test_v011.py -k create_react_agent`: real `create_react_agent` and
+`InMemorySaver`, a scripted model, 30 tool steps plus a follow-up), the
+graph held 64 messages while the model saw at most 21. The planted fact was
+answered, the system rule was present on every call, and the last call was
+92% smaller. `create_react_agent` is deprecated in LangGraph 1.0 (removed in
+2.0) in favour of `langchain.agents.create_agent`.
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](SKILL.md). Integration patterns for each provider and framework are

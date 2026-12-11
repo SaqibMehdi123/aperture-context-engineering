@@ -168,7 +168,40 @@ curation.
 
 ## Pattern 4: LangGraph-style state graphs
 
-LangGraph state holds a message list; curate inside the model node:
+With `create_react_agent`, use the ready-made `pre_model_hook`:
+
+```python
+from langgraph.prebuilt import create_react_agent
+from aperture_lite import langgraph_pre_model_hook
+
+hook = langgraph_pre_model_hook(token_budget=24_000, taint_all_tool_output=True)
+agent = create_react_agent(model, tools, pre_model_hook=hook, checkpointer=saver)
+agent.invoke({"messages": [...]}, {"configurable": {"thread_id": "t1"}})
+hook.last_report.savings_frac          # observability for the last call
+hook.curator_for("t1")                 # the thread's MessageCurator
+```
+
+How the hook behaves:
+
+- It returns `{"llm_input_messages": curated}`, so the graph's stored history
+  is never rewritten. Only the model's view of each call is curated.
+- It keeps one incremental `MessageCurator` per `thread_id`, capped by
+  `max_threads` (default 1024). When the cap is reached, the oldest thread
+  is evicted.
+- It needs no langgraph import. Messages are duck-typed and returned as
+  OpenAI-style dicts that LangChain chat models accept.
+- AI `tool_calls` and `ToolMessage.tool_call_id` are preserved, so every
+  call stays paired with its result.
+
+`create_react_agent` is deprecated in LangGraph 1.0 and removed in 2.0
+(replaced by `langchain.agents.create_agent` and its middleware); the hook
+is tested against LangGraph 1.x.
+
+LangGraph only passes the thread config to a hook whose `config` parameter
+is annotated `RunnableConfig`. The hook sets that annotation when
+langchain-core is installed, so threads stay separate.
+
+For a hand-written graph, curate inside the model node:
 
 ```python
 def call_model(state):

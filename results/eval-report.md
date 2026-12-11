@@ -142,21 +142,21 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 
 | check | result | evidence |
 |---|---|---|
-| anthropic_round_trip | PASS | tool_use/tool_result blocks survive curation verbatim (budget 900, savings 74%, never flattened to strings) |
+| anthropic_round_trip | PASS | tool_use/tool_result blocks survive curation verbatim (budget 900, savings 70%, never flattened to strings) |
 | anthropic_wire_valid | PASS | curated output passes validate_messages (0 errors) |
 | anthropic_needle | PASS | needle fact visible in window or re-admitted at question time |
 | orphan_repaired | PASS | orphaned tool result demoted to a [tool result] user turn (strict API safe) |
 | unanswered_patched | PASS | unanswered tool_call receives a masked placeholder answer |
 | merge_system | PASS | 1 system message(s), leading |
 | fail_open | PASS | malformed input returns unchanged with report.error set (AttributeError: 'str' object has no attribute 'get') |
-| gemini_round_trip | PASS | contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 55%) |
+| gemini_round_trip | PASS | contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 54%) |
 | gemini_needle | PASS | needle fact visible in window or re-admitted at question time |
 | gemini_wire_valid | PASS | curated Gemini output passes validate_messages (0 errors) |
-| anthropic_loop_bounded | PASS | 40 tool_use/tool_result pairs at budget 4000: savings 87%, over_budget=False, results cleared in place, pairing valid |
+| anthropic_loop_bounded | PASS | 40 tool_use/tool_result pairs at budget 4000: savings 88%, over_budget=False, results cleared in place, pairing valid |
 | openai_pairs_atomic | PASS | 0 tool outputs demoted to user turns (pre-0.9: the oldest calls left first) |
 | readmit_provenance | PASS | re-admitted injected tool output: tainted, enveloped, question stays last (pre-0.9: last msg, untainted) |
 | restore_searchable | PASS | archive search after Curator.from_json (pre-0.9: 0 hits - index not rebuilt) |
-| incremental_exact | PASS | MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session |
+| incremental_exact | PASS | MessageCurator output identical to curate_messages; 13x faster over a growing 300-message session |
 | anthropic_split_system | PASS | split_system() yields system= text + a messages list with no role=system entries |
 | signature_paraphrase | LIMIT | signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True |
 | spotlight_paraphrase | PASS | taint_all_tool_output=True delimits every tool output, paraphrase included |
