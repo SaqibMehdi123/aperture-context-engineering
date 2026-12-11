@@ -195,6 +195,20 @@ def call_model(args, msgs: list[dict], family: str, plan, seed: int) -> tuple[st
 
 
 # --------------------------------------------------------------------------
+def _ask(args, sent, family, plan, seed) -> tuple[str, int, bool]:
+    """One model call, re-asked once if the completion is blank.
+
+    Real models occasionally return a BLANK completion with the evidence
+    fully present (seen on Groq in the Aperture live runs). One re-ask,
+    identical for every arm, tokens counted - so a transient blank is not
+    scored as a context-policy failure. Returns (reply, tokens, reasked)."""
+    reply, tokens = call_model(args, sent, family, plan, seed)
+    if reply.strip():
+        return reply, tokens, False
+    reply, more = call_model(args, sent, family, plan, seed)
+    return reply, tokens + more, True
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Run the aperture task families against a real model")
     p.add_argument("--provider", choices=("openai", "anthropic"), default="openai")
@@ -245,10 +259,10 @@ def main() -> None:
 
     rows = []
     for i, (family, seed, arm, sent, plan) in enumerate(jobs, 1):
-        reply, tokens = call_model(args, sent, family, plan, seed)
+        reply, tokens, reasked = _ask(args, sent, family, plan, seed)
         ok = ev.grade(family, plan, reply)
         rows.append({"family": family, "seed": seed, "arm": arm, "success": ok,
-                     "input_tokens": tokens, "reply": reply.strip()[:120]})
+                     "input_tokens": tokens, "reasked": reasked, "reply": reply.strip()[:120]})
         if not args.dry_run:
             print(f"  [{i}/{len(jobs)}] {family:18s} {arm:15s} {'ok ' if ok else 'BAD'} {tokens:>7,} tok")
 
@@ -277,6 +291,14 @@ def main() -> None:
     lines += ["", "| family | " + " | ".join(arms) + " |", "|---|" + "---|" * len(arms)]
     for f in families:
         lines.append(f"| {f} | " + " | ".join(f"{summary[a]['per_family'][f]:.2f}" for a in arms) + " |")
+    if "aggregate_batch" in families and not args.dry_run:
+        lines += ["", "> `aggregate_batch` asks the model to sum values from context. In the "
+                  "Aperture live runs even full history failed it on Groq and Gemini (real "
+                  "models are unstable at context-only arithmetic), so read its row as "
+                  "evidence presence, not policy quality, unless full_history passes it."]
+    reasks = sum(r["reasked"] for r in rows)
+    if reasks:
+        lines += ["", f"{reasks} blank completion(s) were re-asked once (same rule for every arm)."]
     report = "\n".join(lines)
     print()
     print(report)

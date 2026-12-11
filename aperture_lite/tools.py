@@ -24,7 +24,10 @@ left the window precisely so they could be re-sent only when needed).
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Callable
+
+_ARCHIVE_ID_RE = re.compile(r"s\d{5,}")  # Curator span ids, as shown in cleared placeholders
 
 ARCHIVE_SEARCH_TOOL = {
     "type": "function",
@@ -35,14 +38,16 @@ ARCHIVE_SEARCH_TOOL = {
             "window (old tool outputs, earlier facts, truncated logs). "
             "Everything removed by curation is archived and searchable. "
             "Call this whenever you need a value, log line, or earlier "
-            "message that is no longer visible in the conversation."
+            "message that is no longer visible in the conversation. A "
+            "cleared tool result shows its archive id (e.g. s00042): pass "
+            "that id as the query to restore exactly that output."
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "What to look for: an id, number, error message, name, or topic.",
+                    "description": "An archive id shown in a cleared placeholder (exact recall), or what to look for: a number, error message, name, or topic.",
                 },
                 "top_k": {
                     "type": "integer",
@@ -121,7 +126,10 @@ def bind_tools(curator) -> tuple[list[dict[str, Any]], Callable[[str, str], str]
         top_k = _as_top_k(args.get("top_k", 3))
         if not query:
             return "Error: 'query' is required."
-        hits = archive.search(session_id, query, top_k=top_k)
+        if _ARCHIVE_ID_RE.fullmatch(query):
+            hits = archive.recall(session_id, query)  # exact: the full original
+        else:
+            hits = archive.search(session_id, query, top_k=top_k)
         return _format_hits(hits, getattr(curator, "taint_all_tool_output", False))
 
     return [ARCHIVE_SEARCH_TOOL], handler

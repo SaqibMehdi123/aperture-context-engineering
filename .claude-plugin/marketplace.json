@@ -10,7 +10,7 @@
       "name": "aperture-context-engineering",
       "source": "./",
       "description": "Guardrailed context curation for LLM agent loops, plus a no-code playbook for managing an agent's own context.",
-      "version": "0.10.1",
+      "version": "0.11.0",
       "license": "MIT",
       "homepage": "https://github.com/SaqibMehdi123/aperture-context-engineering",
       "repository": "https://github.com/SaqibMehdi123/aperture-context-engineering",

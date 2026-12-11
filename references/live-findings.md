@@ -2,10 +2,19 @@
 
 These are the real-model failure modes recorded in the earlier prototype's
 live runs (free-tier models, needle-in-haystack tasks with bulky tool logs).
-They are the reason `aperture_lite` exists in this shape. The raw
-transcripts from those runs are not published, so treat this file as design
-history, not evidence. Reproducible numbers on today's code come from
+They are the reason `aperture_lite` exists in this shape. The runs, grids
+and raw summaries are public in the parent repo:
+[docs/LIVE-FINDINGS.md](https://github.com/SaqibMehdi123/Aperture/blob/5334eb4de2adfdccd30b93be303a48019646a424/docs/LIVE-FINDINGS.md) (Groq + Gemini free
+tiers, one seed per cell). They were measured on the parent runtime, not on
+this package. Reproducible numbers on today's code come from
 `bench/live_bench.py`; please share your runs.
+
+**Outcome (2026-11-13, Groq):** with proactive re-admission, needle recall
+went from 0.0 back to 1.0 on both truncation arms (57.2% and 60.9% input
+savings), and the refusal policy held (52-56% savings). Summary:
+[live-summary-20261113T175338.070964Z.json](https://github.com/SaqibMehdi123/Aperture/blob/5334eb4de2adfdccd30b93be303a48019646a424/results/compare/live-summary-20261113T175338.070964Z.json).
+The Gemini cells there predate the fix. `aggregate_batch` failed even with
+full history, so it shows nothing either way.
 
 ## Finding 1: truncation makes models fabricate, not confess
 

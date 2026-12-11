@@ -2,8 +2,8 @@
 
 `aperture_lite` implements a subset of a larger design for a
 context-engineering runtime (the author's internal design document
-"Aperture: A Context-Engineering Runtime for AI Agents", November 2026,
-which is not published). This document maps each module to its section of
+"Aperture: A Context-Engineering Runtime for AI Agents", November 2026;
+the full runtime is public at https://github.com/SaqibMehdi123/Aperture). This document maps each module to its section of
 that design and lists every deliberate simplification, so reviewers can
 see exactly what is inside and what is not. Modules marked "not
 implemented" are candidates for the [roadmap](../ROADMAP.md).
@@ -59,7 +59,8 @@ implemented" are candidates for the [roadmap](../ROADMAP.md).
 Earlier real-model prototype runs (Groq qwen3-27b, Gemini flash; free
 tiers) measured 36-60% input-token savings but a parity break on
 needle-recall tasks. The root cause is described in
-`references/live-findings.md`; those raw transcripts are not published.
+`references/live-findings.md`; the grids and raw summaries are public in
+the parent repo ([LIVE-FINDINGS.md](https://github.com/SaqibMehdi123/Aperture/blob/5334eb4de2adfdccd30b93be303a48019646a424/docs/LIVE-FINDINGS.md)).
 `bench/live_bench.py` is the reproducible replacement:
 
 - truncation arms dropped the early fact spans (0/4 facts in window);

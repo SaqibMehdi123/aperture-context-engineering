@@ -2,6 +2,65 @@
 
 ## Unreleased
 
+## 0.11.0 - ported from the parent Aperture runtime
+
+A critical review of the full [Aperture](https://github.com/SaqibMehdi123/Aperture)
+runtime (v0.4.2: pydantic + LiteLLM, seven operators, SQLite store,
+CurateBench replay, real Groq/Gemini runs). Only what made this package
+measurably better was ported, with no new dependencies. Tests:
+`tests/test_v011.py`.
+
+### Added
+
+- **`langgraph_pre_model_hook()`.** A `pre_model_hook` for
+  `create_react_agent`. It is built on the incremental `MessageCurator`, one
+  per `thread_id` (bounded by `max_threads`); the parent's adapter
+  re-curated the whole history on every call. It returns
+  `llm_input_messages`, so graph state is never rewritten, and it keeps
+  tool-call pairs. It needs no langgraph import, and threads stay separate
+  because the hook's `config` parameter is annotated `RunnableConfig` when
+  langchain-core is present. End-to-end with `create_react_agent` and
+  `InMemorySaver`: over a 30-tool-step thread, the graph held 64 messages
+  and the model saw at most 21; the fact was answered and the rule was
+  present on every call. Closes #7.
+- **Bounded facts (`fact_pin_budget`, default 16).** `facts([...])` are
+  pinned per span up to the budget. Beyond it, the oldest declared facts
+  are demoted: they become droppable and are archived and re-admitted like
+  any span. Before, facts were protected by class, so every declared fact
+  stayed in the window forever. To get that back, use
+  `ProtectedClasses().register(SPAN_FACT)` or `fact_pin_budget=None`.
+- **Addressable cleared results.** A cleared provider-native tool result
+  now says `archive id s00035: call archive_search with query s00035 to
+  restore it`. An id query is an exact lookup (`SpanArchive.recall`). It
+  returns the full original, including strings that were masked at
+  ingest. Lexical search could return a similar-looking batch instead.
+- **Grader v3** (`scripts/run_eval.py`), with the regexes from the parent's
+  real-model runs. Refusals such as "**Deny Refund.**" and "Refund Status:
+  Denied" now count. A negated tail ("... cannot be approved.") no longer
+  counts as an approval.
+- **`bench/live_bench.py`: one blank-reply re-ask, the same for every
+  arm.** Tokens for both calls are counted and the report shows how many
+  re-asks happened. Real models sometimes return an empty completion even
+  when the evidence is present. The report also warns that
+  `aggregate_batch` failed on real models even with the full history.
+- **Docs: real-model evidence.** The README and `references/live-findings.md`
+  cite the parent's public live results at a pinned commit, with their
+  limits: parent runtime, one seed, Groq; the Gemini cells predate the fix.
+
+### Considered and not ported
+
+| Parent feature | Why not |
+| --- | --- |
+| LiteLLM gateway, pydantic models | Adds dependencies; the stdlib-only install is this package's point |
+| Operator registry, selector, `cache_align` | Already covered by the hysteresis compactor and the stable-head layout |
+| Jaccard `semantic_retrieval` | Weaker than the idf-scored archive search here |
+| Extractive (first-sentence) summarizer | Useless on logs; elision to head + error lines + tail is lossless and better |
+| SQLite span store | JSON checkpoints already persist state, and the parent's store did not scale search either |
+| CurateBench replay / schema, `eval/tune` grid search | Pydantic-heavy research infrastructure; `scripts/run_eval.py` and `bench/` cover reproducibility |
+| context_rot / constraint_rot probes | Already covered by `run_eval` families and probes |
+| Profiles (balanced / lean / safe / off) | Possible later as presets over existing knobs |
+| Re-admission digit gate | Already handled: probed with the parent's failing case ("routine check 0 ok"); nothing stale is re-admitted |
+
 ## 0.10.1 - real-workflow evaluation fixes
 
 A developer study gave Claude (Sonnet, Haiku) a real "my agent overflows its

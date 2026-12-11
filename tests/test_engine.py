@@ -100,6 +100,9 @@ def test_guardrail_vetoes_protected_and_pinned():
 def test_protected_class_registry_default_covers_constraint_and_fact():
     pc = ProtectedClasses()
     assert pc.is_protected(SPAN_CONSTRAINT)
+    # v0.11: facts are pinned per span under fact_pin_budget, not by class
+    assert not pc.is_protected(SPAN_FACT)
+    pc.register(SPAN_FACT)                      # opt-in absolute survival
     assert pc.is_protected(SPAN_FACT)
     pc.register("audit_log")
     assert pc.is_protected("audit_log")

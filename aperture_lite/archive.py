@@ -25,6 +25,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]")
@@ -82,6 +83,13 @@ _MULTILINGUAL_STOPWORDS = frozenset(
         )
     ).split()
 )
+
+
+_SPAN_ID_RE = re.compile(r"s(\d{5,})")
+
+
+def _part_order(part_id: str) -> list[Any]:
+    return [int(x) if x.isdigit() else x for x in part_id.split("-")]
 
 
 def _cjk_tokens(text: str) -> set[str]:
@@ -205,6 +213,37 @@ class SpanArchive:
     def rows(self, session_id: str) -> list[ArchivedSpan]:
         """All archived rows for a session, oldest first."""
         return list(self._spans.get(session_id, []))
+
+    def get(self, session_id: str, span_id: str) -> ArchivedSpan | None:
+        """Exact recall by archive id (v0.11). A span can be archived more
+        than once (masked, elided, then dropped); the fullest copy wins."""
+        hits = [r for r in self._spans.get(session_id, []) if r.span_id == span_id]
+        return max(hits, key=lambda r: len(r.content)) if hits else None
+
+    def recall(self, session_id: str, span_id: str) -> list[ArchivedSpan]:
+        """Everything needed to restore span `span_id` verbatim (v0.11).
+
+        A provider-native message (Anthropic/Bedrock/Gemini/Responses) has
+        its oversized strings masked at ingest; the full originals are
+        archived under part ids `raw-<n>-...` / `gpart-<n>-...` /
+        `gfr-<n>-...`, where <n> is the span's counter (span id s<n>). When
+        such parts exist they ARE the full output - the span's own row only
+        holds the masked view - so they are returned in part order.
+        Otherwise the span's fullest archived copy is returned."""
+        m = _SPAN_ID_RE.fullmatch(span_id)
+        if m:
+            n = int(m.group(1))
+            prefixes = tuple(f"{p}-{n}-" for p in ("raw", "gpart", "gfr"))
+            seen: dict[str, ArchivedSpan] = {}
+            for r in self._spans.get(session_id, []):
+                if r.span_id == f"raw-{n}" or r.span_id.startswith(prefixes):
+                    best = seen.get(r.span_id)
+                    if best is None or len(r.content) > len(best.content):
+                        seen[r.span_id] = r
+            if seen:
+                return [seen[k] for k in sorted(seen, key=_part_order)]
+        row = self.get(session_id, span_id)
+        return [row] if row is not None else []
 
     def put(self, session_id: str, span, reason: str, step: int) -> ArchivedSpan:
         """Archive one dropped span (idempotent per span_id + reason).

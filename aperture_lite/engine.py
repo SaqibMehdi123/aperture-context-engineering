@@ -96,7 +96,11 @@ SPAN_CONVERSATION = "conversation"
 SPAN_ASSISTANT = "assistant"
 SPAN_SUMMARY = "summary"
 
-_DEFAULT_PROTECTED = (SPAN_CONSTRAINT, SPAN_FACT)
+# v0.11: facts are no longer protected by CLASS. Declared facts are pinned
+# per span under `fact_pin_budget` (ported from Aperture P3-2): unbounded
+# pinning re-prices a long session back toward full history. Register the
+# class (`curator.protected.register(SPAN_FACT)`) for absolute survival.
+_DEFAULT_PROTECTED = (SPAN_CONSTRAINT,)
 
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]")
 
@@ -200,6 +204,12 @@ CLEARED_TOOL_RESULT = (
     "[tool result cleared from context by the context manager; the full "
     "output is archived and searchable via archive_search]"
 )
+
+
+def _cleared_placeholder(span_id: str) -> str:
+    """Addressable cleared-result text: contains CLEARED_TOOL_RESULT verbatim.
+    No quotes or backslashes: it is spliced into raw provider JSON as-is."""
+    return f"{CLEARED_TOOL_RESULT} (archive id {span_id}: call archive_search with query {span_id} to restore it)"
 
 
 _NATIVE_CALL_KEYS = ('"tool_use"', '"functionCall"', '"toolUse"', '"function_call"')
@@ -1222,6 +1232,7 @@ class Curator:
         keep_error_lines: bool = True,
         taint_all_tool_output: bool = False,
         keep_native_pairs: int = 4,
+        fact_pin_budget: int | None = 16,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1261,6 +1272,10 @@ class Curator:
         # v0.10.1: newest provider-native (call, cleared result) pairs that
         # are never shed by _shed_native_pairs
         self.keep_native_pairs = keep_native_pairs
+        # v0.11: how many declared facts stay pinned; older ones are demoted
+        # (FIFO) to ordinary droppable spans - archived on drop, recoverable
+        # by re-admission. None = unbounded (the pre-0.11 behaviour).
+        self.fact_pin_budget = fact_pin_budget
         # v0.9 spotlighting: delimit EVERY tool output as untrusted data, not
         # only outputs matching the injection signatures.
         self.taint_all_tool_output = taint_all_tool_output
@@ -1446,10 +1461,16 @@ class Curator:
         return self.constraints([text])[0]
 
     def facts(self, texts: Iterable[str]) -> list[Span]:
-        """Declarative facts the task depends on: protected by class (AG2).
+        """Declarative facts the task depends on ("The vault 7 code is 1051.").
 
-        Optional belt-and-braces: the archive + re-admission path already
-        recovers unmarked facts, but marking guarantees they never leave.
+        Pinned while they fit `fact_pin_budget` (default 16): curation cannot
+        drop them, so a marked fact never needs the archive round trip.
+        Beyond the budget the OLDEST declared facts are demoted in place
+        (FIFO - recency wins): still live, now droppable, archived on drop
+        and recoverable by re-admission. Two tiers on purpose: constraints
+        are protected by class (governance, absolute); facts are pinned
+        under a budget (knowledge, bounded) - pinning everything is just
+        full-history pricing with extra steps. Ported from Aperture P3-2.
         T7 honesty: a fact whose text was already ingested as an ordinary
         turn (or already declared) is not counted a second time in the
         no-curation counterfactual."""
@@ -1458,10 +1479,29 @@ class Curator:
             h = _digest(t)
             first_time = h not in self._turn_hashes
             out.append(
-                self._add(t, SPAN_FACT, pinned=True, protected=True, count_full=first_time)
+                self._add(t, SPAN_FACT, pinned=True, protected=True, count_full=first_time,
+                          meta={"declared_fact": "true"})
             )
             self._turn_hashes.add(h)
+        self._enforce_fact_budget()
         return out
+
+    def _enforce_fact_budget(self) -> None:
+        if self.fact_pin_budget is None:
+            return
+        pinned = [s for s in self.window.spans
+                  if s.meta.get("declared_fact") == "true" and s.pinned]
+        excess = len(pinned) - max(0, int(self.fact_pin_budget))
+        if excess <= 0:
+            return
+        demote = {s.span_id for s in pinned[:excess]}
+        self.window.spans = [
+            replace(s, pinned=False, protected=False,
+                    meta={**s.meta, "fact_demoted": "true"})
+            if s.span_id in demote else s
+            for s in self.window.spans
+        ]
+        self.stats["fact_demotions"] = self.stats.get("fact_demotions", 0) + len(demote)
 
     # -- features --------------------------------------------------------------
     def features(self, full: bool = True) -> dict[str, Any]:
@@ -1561,11 +1601,17 @@ class Curator:
                     # The pair stays valid on the wire (Anthropic tool_use /
                     # tool_result, Responses function_call_output, Gemini
                     # functionResponse); only the payload leaves.
+                    # v0.11: the placeholder is ADDRESSABLE - it names the
+                    # archive id, so the model can restore exactly this output
+                    # with archive_search("<id>") instead of guessing words
+                    # (idea from Aperture's subagent_isolation stubs).
+                    placeholder = _cleared_placeholder(span.span_id)
+                    cleared_raw = cleared_raw.replace(CLEARED_TOOL_RESULT, placeholder)
                     meta = {k: v for k, v in span.meta.items() if k != "cleared_raw"}
                     meta.update({"raw_msg": cleared_raw, "cleared": "true"})
                     cleared = replace(
-                        span, content=CLEARED_TOOL_RESULT, pinned=True,
-                        extra_tokens=_raw_overhead(cleared_raw, CLEARED_TOOL_RESULT),
+                        span, content=placeholder, pinned=True,
+                        extra_tokens=_raw_overhead(cleared_raw, placeholder),
                         meta=meta,
                     )
                     self.window.spans = [
@@ -2263,6 +2309,7 @@ class Curator:
             "keep_error_lines": self.keep_error_lines,
             "taint_all_tool_output": self.taint_all_tool_output,
             "keep_native_pairs": self.keep_native_pairs,
+            "fact_pin_budget": self.fact_pin_budget,
             "auto_readmit": self.auto_readmit,
             "readmit_top_k": self.readmit_top_k,
             "session_id": self.session_id,
