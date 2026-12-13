@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
+
 ## 0.13.0 - Gemini, and two bugs a real agent found
 
 Measured against the live Gemini API on 2026-12-13 (free tier: Gemini 3.5
