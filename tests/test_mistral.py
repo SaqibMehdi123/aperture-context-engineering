@@ -1,21 +1,22 @@
 """Exercise Mistral chat completion messages under context pressure."""
 
 import json
+from copy import deepcopy
 
 import pytest
 
 from aperture_lite import curate_messages, validate_messages
 
 
-@pytest.fixture
-def mistral_messages():
+@pytest.fixture(params=["strings", "dict-and-chunks"])
+def mistral_messages(request):
     # A timetable search returns many departures before the user picks one.
     departures = [
         {"train": f"IC{n}", "origin": "Lyon", "destination": "Paris",
          "departs": f"{6 + n // 4:02}:{15 * (n % 4):02}"}
         for n in range(48)
     ]
-    return [
+    messages = [
         {"role": "user", "content": "Find a morning train from Lyon to Paris."},
         {"role": "assistant", "content": "", "tool_calls": [
             {"id": "Ab3kT7pQ2", "type": "function", "function": {
@@ -32,10 +33,18 @@ def mistral_messages():
         {"role": "tool", "name": "platform", "tool_call_id": "Xy9mC4hN1",
          "content": '{"platform":"B"}'},
     ]
+    if request.param == "dict-and-chunks":
+        for message in messages:
+            for call in message.get("tool_calls", []):
+                function = call["function"]
+                function["arguments"] = json.loads(function["arguments"])
+            if message["content"]:
+                message["content"] = [{"type": "text", "text": message["content"]}]
+    return messages
 
 
 def test_mistral_calls_remain_paired_under_a_small_budget(mistral_messages):
-    out, report = curate_messages(mistral_messages, token_budget=350)
+    out, report = curate_messages(deepcopy(mistral_messages), token_budget=350)
     assert report.savings_frac > 0
     assert mistral_messages[0] in out
     validation = validate_messages(out)
@@ -49,7 +58,7 @@ def test_mistral_calls_remain_paired_under_a_small_budget(mistral_messages):
         elif message["role"] == "tool":
             call_id = message["tool_call_id"]
             assert call_id in [call["id"] for call in sent]
-            assert isinstance(message["content"], str)
+            assert message in mistral_messages
             answered.append(call_id)
     assert sent  # at least one complete exchange remains
     assert all(call in calls for call in sent)
