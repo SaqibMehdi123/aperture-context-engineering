@@ -11,6 +11,9 @@ pytest.importorskip("langchain.agents")  # optional dependency: skip the module 
 from aperture_lite import aperture_middleware  # noqa: E402
 
 
+SIG_KEY = "__gemini_function_call_thought_signatures__"
+
+
 def _scripted_agent(mw, n_reads=30):
     from langchain.agents import create_agent
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -37,8 +40,10 @@ def _scripted_agent(mw, n_reads=30):
             reads = steps.get(task, 0)
             if task not in answered and reads < n_reads:
                 steps[task] = reads + 1
-                msg = AIMessage("", tool_calls=[{"name": "read_log", "args": {"batch": reads},
-                                                 "id": f"c{len(seen)}"}])
+                cid = f"c{len(seen)}"
+                # the field langchain-google-genai uses for Gemini 3 thought signatures
+                msg = AIMessage("", tool_calls=[{"name": "read_log", "args": {"batch": reads}, "id": cid}],
+                                additional_kwargs={SIG_KEY: {cid: f"sig-{cid}"}})
             else:
                 answered.add(task)
                 text = json.dumps([m.content for m in messages], default=str)
@@ -105,3 +110,18 @@ def test_create_agent_middleware_tool_pairs_valid_for_strict_apis():
     for m in seen:
         report = validate_messages([_lc_to_dict(x) for x in m])
         assert report["errors"] == [], report["errors"]
+
+
+def test_create_agent_middleware_keeps_provider_fields():
+    """Gemini 3 needs each tool call's thought signature back; langchain-google-genai
+    keeps it in AIMessage.additional_kwargs. Curation must not strip it (v0.12.0
+    rebuilt messages from their dict form and lost it)."""
+    mw = aperture_middleware(token_budget=1500)
+    agent, seen = _scripted_agent(mw, n_reads=12)
+    agent.invoke({"messages": [("user", "RULE: never restart prod-db. Read 12 batches.")]},
+                 {"configurable": {"thread_id": "t"}, "recursion_limit": 100})
+    assert any(len(m) < 2 + 2 * 12 for m in seen[-3:])        # curation did drop messages
+    calls = [x for m in seen for x in m if x.type == "ai" and x.tool_calls]
+    assert calls
+    for x in calls:
+        assert x.additional_kwargs.get(SIG_KEY) == {x.tool_calls[0]["id"]: f"sig-{x.tool_calls[0]['id']}"}
