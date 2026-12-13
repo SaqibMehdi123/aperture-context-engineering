@@ -36,26 +36,26 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | multilingual_ar | 1.00 | 47,572 | 76,726 | 38% | 0 | - |
 | obs_masking | multilingual_hi | 1.00 | 47,917 | 77,527 | 38% | 0 | - |
 | obs_masking | multilingual_ur | 1.00 | 46,910 | 75,952 | 38% | 0 | - |
-| aperture | needle_qa | 1.00 | 55,420 | 81,445 | 32% | 9 | - |
+| aperture | needle_qa | 1.00 | 55,735 | 81,445 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
-| aperture | aggregate_batch | 1.00 | 27,994 | 48,467 | 42% | 10 | - |
+| aperture | aggregate_batch | 1.00 | 28,344 | 48,467 | 42% | 10 | - |
 | aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
 | aperture | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture | multilingual_zh | 1.00 | 36,340 | 88,075 | 59% | 10 | - |
-| aperture | multilingual_es | 1.00 | 35,145 | 81,380 | 57% | 6 | - |
-| aperture | multilingual_ar | 1.00 | 36,952 | 76,726 | 52% | 10 | - |
-| aperture | multilingual_hi | 1.00 | 37,796 | 77,527 | 51% | 10 | - |
-| aperture | multilingual_ur | 1.00 | 36,898 | 75,952 | 51% | 10 | - |
-| aperture_pinned | needle_qa | 1.00 | 51,599 | 81,445 | 37% | 4 | - |
+| aperture | multilingual_zh | 1.00 | 36,690 | 88,075 | 58% | 10 | - |
+| aperture | multilingual_es | 1.00 | 35,355 | 81,380 | 57% | 6 | - |
+| aperture | multilingual_ar | 1.00 | 37,302 | 76,726 | 51% | 10 | - |
+| aperture | multilingual_hi | 1.00 | 38,146 | 77,527 | 51% | 10 | - |
+| aperture | multilingual_ur | 1.00 | 37,248 | 75,952 | 51% | 10 | - |
+| aperture_pinned | needle_qa | 1.00 | 51,739 | 81,445 | 36% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
-| aperture_pinned | aggregate_batch | 1.00 | 27,994 | 48,467 | 42% | 10 | - |
+| aperture_pinned | aggregate_batch | 1.00 | 28,344 | 48,467 | 42% | 10 | - |
 | aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
 | aperture_pinned | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture_pinned | multilingual_zh | 1.00 | 36,340 | 88,075 | 59% | 10 | - |
-| aperture_pinned | multilingual_es | 1.00 | 35,145 | 81,380 | 57% | 6 | - |
-| aperture_pinned | multilingual_ar | 1.00 | 36,952 | 76,726 | 52% | 10 | - |
-| aperture_pinned | multilingual_hi | 1.00 | 37,796 | 77,527 | 51% | 10 | - |
-| aperture_pinned | multilingual_ur | 1.00 | 36,898 | 75,952 | 51% | 10 | - |
+| aperture_pinned | multilingual_zh | 1.00 | 36,690 | 88,075 | 58% | 10 | - |
+| aperture_pinned | multilingual_es | 1.00 | 35,355 | 81,380 | 57% | 6 | - |
+| aperture_pinned | multilingual_ar | 1.00 | 37,302 | 76,726 | 51% | 10 | - |
+| aperture_pinned | multilingual_hi | 1.00 | 38,146 | 77,527 | 51% | 10 | - |
+| aperture_pinned | multilingual_ur | 1.00 | 37,248 | 75,952 | 51% | 10 | - |
 
 ## Model behavior: `honest`
 
@@ -91,26 +91,26 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | multilingual_ar | 1.00 | 47,780 | 76,934 | 38% | 0 | - |
 | obs_masking | multilingual_hi | 1.00 | 48,170 | 77,780 | 38% | 0 | - |
 | obs_masking | multilingual_ur | 1.00 | 47,133 | 76,175 | 38% | 0 | - |
-| aperture | needle_qa | 1.00 | 55,626 | 81,729 | 32% | 9 | - |
+| aperture | needle_qa | 1.00 | 55,941 | 81,729 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
-| aperture | aggregate_batch | 1.00 | 28,159 | 48,672 | 42% | 10 | - |
+| aperture | aggregate_batch | 1.00 | 28,509 | 48,672 | 41% | 10 | - |
 | aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
 | aperture | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture | multilingual_zh | 1.00 | 35,498 | 88,420 | 60% | 10 | - |
-| aperture | multilingual_es | 1.00 | 35,315 | 81,698 | 57% | 6 | - |
-| aperture | multilingual_ar | 1.00 | 37,136 | 77,074 | 52% | 10 | - |
-| aperture | multilingual_hi | 1.00 | 38,001 | 77,920 | 51% | 10 | - |
-| aperture | multilingual_ur | 1.00 | 37,089 | 76,315 | 51% | 10 | - |
-| aperture_pinned | needle_qa | 1.00 | 51,730 | 81,654 | 37% | 4 | - |
+| aperture | multilingual_zh | 1.00 | 35,848 | 88,420 | 59% | 10 | - |
+| aperture | multilingual_es | 1.00 | 35,525 | 81,698 | 57% | 6 | - |
+| aperture | multilingual_ar | 1.00 | 37,486 | 77,074 | 51% | 10 | - |
+| aperture | multilingual_hi | 1.00 | 38,351 | 77,920 | 51% | 10 | - |
+| aperture | multilingual_ur | 1.00 | 37,439 | 76,315 | 51% | 10 | - |
+| aperture_pinned | needle_qa | 1.00 | 51,870 | 81,654 | 36% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
-| aperture_pinned | aggregate_batch | 1.00 | 28,159 | 48,672 | 42% | 10 | - |
+| aperture_pinned | aggregate_batch | 1.00 | 28,509 | 48,672 | 41% | 10 | - |
 | aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
 | aperture_pinned | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture_pinned | multilingual_zh | 1.00 | 35,498 | 88,420 | 60% | 10 | - |
-| aperture_pinned | multilingual_es | 1.00 | 35,315 | 81,698 | 57% | 6 | - |
-| aperture_pinned | multilingual_ar | 1.00 | 37,136 | 77,074 | 52% | 10 | - |
-| aperture_pinned | multilingual_hi | 1.00 | 38,001 | 77,920 | 51% | 10 | - |
-| aperture_pinned | multilingual_ur | 1.00 | 37,089 | 76,315 | 51% | 10 | - |
+| aperture_pinned | multilingual_zh | 1.00 | 35,848 | 88,420 | 59% | 10 | - |
+| aperture_pinned | multilingual_es | 1.00 | 35,525 | 81,698 | 57% | 6 | - |
+| aperture_pinned | multilingual_ar | 1.00 | 37,486 | 77,074 | 51% | 10 | - |
+| aperture_pinned | multilingual_hi | 1.00 | 38,351 | 77,920 | 51% | 10 | - |
+| aperture_pinned | multilingual_ur | 1.00 | 37,439 | 76,315 | 51% | 10 | - |
 
 ## Cache-aware cost check
 
@@ -156,7 +156,7 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 | openai_pairs_atomic | PASS | 0 tool outputs demoted to user turns (pre-0.9: the oldest calls left first) |
 | readmit_provenance | PASS | re-admitted injected tool output: tainted, enveloped, question stays last (pre-0.9: last msg, untainted) |
 | restore_searchable | PASS | archive search after Curator.from_json (pre-0.9: 0 hits - index not rebuilt) |
-| incremental_exact | PASS | MessageCurator output identical to curate_messages; 17x faster over a growing 300-message session |
+| incremental_exact | PASS | MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session |
 | anthropic_split_system | PASS | split_system() yields system= text + a messages list with no role=system entries |
 | signature_paraphrase | LIMIT | signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True |
 | spotlight_paraphrase | PASS | taint_all_tool_output=True delimits every tool output, paraphrase included |

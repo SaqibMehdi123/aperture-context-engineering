@@ -3,7 +3,57 @@
 ## Unreleased
 
 - Added tight-budget Cohere v2 tool-call tests preserving tool plans, document blocks and call/result pairing during compaction.
-- Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
+
+## 0.13.1 - re-admitted evidence fits the budget
+
+### Fixed
+
+- **Re-admission ignored the token budget (#16).** An archived span that
+  matched the question came back whole, after compaction: one 60-row tool
+  result re-admitted into a 350-token budget sent 1,021 tokens. Re-admitted
+  evidence now fits the room the budget has left, its provenance envelope
+  included. A span that doesn't fit comes back as an excerpt: the segments
+  that carry the matched references (plus the head and neighbouring
+  segments when there is room), marked `[...]`, with a pointer to
+  `archive_search` for the full text. With no room for even a minimal
+  excerpt, re-admission is skipped and a `readmit_skipped` ledger event
+  records it. Same repro: 171 tokens, with the `SKU-014` record that answers
+  the question. Cohere v2 `document` results under a 350 budget: 4.8x over
+  budget before, 86% savings and within budget now.
+- **An oversized first user turn lost its question.** It was pinned as a
+  head-only excerpt, which cut off the question at its end; the old
+  behaviour hid this by re-admitting a second full copy of the turn over
+  budget. The pinned excerpt now keeps the head and the tail (up to 120
+  tokens).
+- The re-admission envelope now counts toward the window's tokens, so
+  `report.output_tokens` and `over_budget` match what is sent.
+
+### Measured
+
+- `python scripts/run_eval.py`: success still 1.00 on all 10 families,
+  constraint survival 100%, savings 32-72%, cache-aware cost -19%/-20% vs
+  full history (all unchanged). Aperture's input tokens rose about 1%,
+  because the envelope is now counted.
+- The 30 `live_bench` transcripts, offline: 0 over budget (was 1), largest
+  0.98x the budget; dry-run success 1.00 at 25,208 estimated tokens
+  (was 25,408).
+- The LangChain 12-batch workload behind the Gemini result sends exactly
+  the same messages at every step as 0.13.0.
+- Workflow references unchanged (7/7, 8/8).
+
+### Added
+
+- A tight-budget Mistral tool-calling test for task retention and
+  call/result pairing, in plain and Mistral-native shapes (#13, thanks
+  @Tejaa11).
+- `tests/test_readmit_budget.py`: 5 tests. The three behaviour tests fail on
+  0.13.0; one guards the unchanged whole-span path, one the excerpt helper.
+- `readmit_excerpt()` in `aperture_lite.engine`.
+
+### Packaging
+
+- README links are absolute, so they work on the PyPI page; the install
+  line is `pip install aperture-lite`.
 
 ## 0.13.0 - Gemini, and two bugs a real agent found
 

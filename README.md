@@ -1,9 +1,9 @@
 # Aperture: context engineering for AI agents
 
 [![CI](https://github.com/SaqibMehdi123/aperture-context-engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
-[![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml)
+[![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml)
 
 **Keep long agent sessions cheap without losing the task.** When context
 fills up, Aperture drops what is safe to drop and never drops the task or
@@ -53,8 +53,9 @@ tokens and avoid both failures.
 ## Install
 
 ```bash
-pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering
-# coming soon: pip install aperture-lite
+pip install aperture-lite
+# or the latest main:
+# pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering
 ```
 
 Or, to run the proof suite, clone the repo:
@@ -65,7 +66,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 247 tests
+python -m pytest -q               # 254 tests
 ```
 
 ### As a Claude Code plugin
@@ -157,8 +158,8 @@ On LangGraph's older `create_react_agent` (deprecated in 1.0), use
 (`tests/test_v011.py -k create_react_agent`, same numbers with 22).
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
-[SKILL.md](SKILL.md). Integration patterns for each provider and framework are
-in [references/integration.md](references/integration.md).
+[SKILL.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SKILL.md). Integration patterns for each provider and framework are
+in [references/integration.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md).
 
 ## How it compares
 
@@ -174,7 +175,7 @@ If you only call Claude and only need tool-result clearing, Anthropic's
 server-side context editing is the simpler choice. Aperture is for
 multi-provider stacks, for evidence that must come back when needed, and for
 constraints that must never be compacted away.
-[references/integration.md](references/integration.md) (Pattern 6) explains
+[references/integration.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md) (Pattern 6) explains
 how to combine them.
 
 ## The proof (reproducible, not quoted)
@@ -208,11 +209,11 @@ taint, for example, misses a paraphrased injection.
 Why 32-72% and not a bigger number: the window stays append-only between
 compactions so the prompt cache stays valid. Aperture trades some raw token
 savings for cache hits; `cost_estimate()` shows which regime you are in. Full
-report: [results/eval-report.md](results/eval-report.md).
+report: [results/eval-report.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/eval-report.md).
 
 ### Real-workflow evaluation
 
-[results/real-workflow-eval.md](results/real-workflow-eval.md) records a
+[results/real-workflow-eval.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-workflow-eval.md) records a
 traced study. Claude, with and without this skill, fixed an agent that
 overflows its context. Each fix then ran a 45-tool-call session with a
 planted fact and a safety rule, on the original logs and on two held-out log
@@ -231,7 +232,7 @@ benchmark. Reproduce with `python bench/workflow_eval/run.py --references --solu
 
 ### Real models in a real loop
 
-[results/real-model-evidence.md](results/real-model-evidence.md) is the
+[results/real-model-evidence.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-model-evidence.md) is the
 first run with real models deciding every step: Qwen2.5-3B and
 Llama-3.2-3B on a laptop CPU through llama.cpp, driven by
 `bench/agent_loop.py` (a 3-turn ops session: read 20 log batches, answer a
@@ -264,7 +265,7 @@ recorded the earlier reads, so the agent re-read batches 0 and 1 until its
 step limit. Fixed in 0.13.0: the same agent read each batch once, answered
 from re-admitted evidence, kept all 12 thought signatures, and used 12,118
 input tokens where no middleware used 119,921 (-90%). Details and every
-caveat: [results/real-model-evidence.md](results/real-model-evidence.md).
+caveat: [results/real-model-evidence.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-model-evidence.md).
 
 ### Live benchmark: help wanted
 
@@ -312,15 +313,15 @@ Greek, Hebrew and accented Latin. Each has eval tasks and regression tests.
   envelope, so recalled data cannot pose as a new user instruction.
 - **This is not a prompt-injection defense.** It lowers risk; it cannot make
   a model obey. Keep consequential actions behind deterministic checks.
-  Details: [references/security-model.md](references/security-model.md).
-  To report a vulnerability, see [SECURITY.md](SECURITY.md).
+  Details: [references/security-model.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/security-model.md).
+  To report a vulnerability, see [SECURITY.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SECURITY.md).
 
 ## Honest scope
 
 - Archive search is lexical (idf over words, CJK bigrams), not semantic. A
   paraphrase that shares no rare word with the evidence will not trigger
   re-admission; give the model `archive_search` for those cases. A pluggable
-  embedding retriever is on the [roadmap](ROADMAP.md).
+  embedding retriever is on the [roadmap](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md).
 - `estimate_tokens` is a character-based estimator. Calibrate it against
   your provider with `calibrate_token_counter()`, or pass your own counter.
 - On short sessions with strong provider caching, full history is often the
@@ -330,13 +331,13 @@ Greek, Hebrew and accented Latin. Each has eval tasks and regression tests.
 
 Contributions are welcome: live benchmark results, new task families, new
 provider shapes, framework middleware (LangGraph, OpenAI Agents SDK, Claude
-Agent SDK). Start with [CONTRIBUTING.md](CONTRIBUTING.md) and
-[ROADMAP.md](ROADMAP.md), and look for `good first issue`. Questions go to
+Agent SDK). Start with [CONTRIBUTING.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CONTRIBUTING.md) and
+[ROADMAP.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md), and look for `good first issue`. Questions go to
 [Discussions](https://github.com/SaqibMehdi123/aperture-context-engineering/discussions).
 
 If Aperture saves you tokens, a star helps other builders find it.
 
 ## License
 
-[MIT](LICENSE) © 2026 Saqib Mehdi. Not affiliated with or endorsed by
+[MIT](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/LICENSE) © 2026 Saqib Mehdi. Not affiliated with or endorsed by
 Anthropic, OpenAI or Google.

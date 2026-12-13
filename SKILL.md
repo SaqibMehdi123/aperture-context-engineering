@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 247 tests
+python -m pytest tests/ -q            # 254 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -233,6 +233,10 @@ outside the model. Details and recommended layering:
   oldest beyond that become re-admittable) or give the model `archive_search`.
 - **Wrong spans re-admitted** - `readmit_top_k=1`, or raise
   `readmit_anchor_score`.
+- **Re-admitted evidence is an excerpt** - it only gets the room the
+  budget has left; the excerpt keeps the segments with the matched
+  references and says so. Raise the budget, or let the model call
+  `archive_search` for the full text.
 - **`over_budget` / budget alerts** - pinned + pending content exceeds the
   budget. Raise the budget or trim protected content; the runtime never
   fails silently.

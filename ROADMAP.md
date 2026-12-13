@@ -27,8 +27,8 @@ Items marked **good first issue** are scoped for a first PR.
   - LlamaIndex chat memory
 - **Streaming-aware `MessageCurator`.** Curate once per turn, not per
   retry.
-- **More provider shapes:** Cohere v2 and Mistral tool calls (good first
-  issue: add a fixture plus a round-trip test).
+- **More provider shapes:** Mistral tool calls are covered
+  (`tests/test_mistral.py`, #13); Cohere v2 is next (good first issue #17).
 
 ## Later
 
