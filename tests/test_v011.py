@@ -283,10 +283,15 @@ def test_langgraph_hook_real_langchain_round_trip():
         msgs.append(lc.ToolMessage(_log(i), tool_call_id=f"c{i}"))
     hook = langgraph_pre_model_hook(token_budget=4000)
     sent = hook({"messages": msgs}, _cfg("lc"))["llm_input_messages"]
-    assert validate_messages(sent)["errors"] == []
-    back = lc.convert_to_messages(sent)                  # what the chat model receives
-    assert any(isinstance(m, lc.AIMessage) and m.tool_calls for m in back)
-    assert any(isinstance(m, lc.ToolMessage) for m in back)
+    assert len(sent) < len(msgs)
+    # LangChain objects in, LangChain objects out (v0.12.1); unchanged ones are
+    # the caller's own objects, so provider fields such as Gemini thought
+    # signatures in additional_kwargs survive
+    assert all(isinstance(m, lc.BaseMessage) for m in sent)
+    assert any(any(m is o for o in msgs) for m in sent if isinstance(m, lc.AIMessage))
+    assert validate_messages(lc.convert_to_openai_messages(sent))["errors"] == []
+    assert any(isinstance(m, lc.AIMessage) and m.tool_calls for m in sent)
+    assert any(isinstance(m, lc.ToolMessage) for m in sent)
 
 
 def test_langgraph_create_react_agent_end_to_end():
