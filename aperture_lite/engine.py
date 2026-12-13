@@ -672,8 +672,9 @@ def _droppable(window: Window, protect_ids: set[str] | None) -> list[Span]:
 PROGRESS_HEAD = ("[earlier steps - their tool outputs left the context and are archived "
                  "(archive_search restores them)] ")
 
-# the most an elided span keeps: op_elide's default head + tail + salient
-# error lines (keep_recent counts a span it spares for elide at this size)
+# the most an elided span keeps: op_elide's default head + tail + salient error
+# lines. keep_recent spares a span for elision only when it is at least 1.5x
+# this size (eliding then saves a third or more), and counts it at this size.
 _ELIDE_HEAD_TOKENS, _ELIDE_TAIL_TOKENS, _ELIDE_ERROR_TOKENS = 150, 100, 80
 _ELIDED_MAX_TOKENS = _ELIDE_HEAD_TOKENS + _ELIDE_TAIL_TOKENS + _ELIDE_ERROR_TOKENS
 
@@ -734,14 +735,19 @@ def op_keep_recent(
     sheddable = [s for s in tail if s.span_id not in drop_ids and s.span_id not in protect]
 
     def spared(s: Span) -> bool:  # left for elide: shrink, don't destroy (raw payloads can't elide)
-        return spare_oversized > 0 and s.tokens > spare_oversized and not s.meta.get("raw_msg")
+        return (spare_oversized > 0 and 2 * s.tokens > max(2 * spare_oversized, 3 * _ELIDED_MAX_TOKENS)
+                and not s.meta.get("raw_msg"))
 
-    # v0.12.1: a spared span is counted at about its elided size, and the tool
-    # call it answers is never shed. Before, the cap kept shedding small spans
-    # to pay for the spared span's full size - including its ~10-token call,
-    # and pair closure then dropped the spared result with it. Found with a
-    # real model (Gemini, budget 1500): the newest tool result vanished every
-    # step and the agent re-read the same two batches until the step limit.
+    # v0.12.1, found with a real model (Gemini, budget 1500, 700-token log
+    # batches): the newest tool result vanished every step and the agent
+    # re-read the same two batches until the step limit. The cap shed small
+    # spans to pay for a spared span's FULL size - including its own ~10-token
+    # call - and pair closure then dropped the spared result with it. Now a
+    # span is spared only when eliding saves a third or more, it is counted at its
+    # elided size, and the call it answers is never shed. (Sparing spans just
+    # over the elide threshold, as before, put 6 of 30 live_bench tasks over
+    # budget once they were no longer dropped: eliding them saved little or,
+    # in Urdu and Arabic, nothing.)
     spared_answers = {Curator._answer_id(s) for s in sheddable if spared(s)} - {None}
     total = sum(min(s.tokens, _ELIDED_MAX_TOKENS) if spared(s) else s.tokens for s in sheddable)
     for s in sheddable:  # oldest first: shed bulky old evidence first
@@ -1868,19 +1874,22 @@ class Curator:
         """Write the progress note: newest calls first fill ~8% of the budget,
         older ones are counted. One pinned span right after the task; updated
         in place, so the cache-stable head (system + task) is untouched."""
-        cap = max(40, int(self.token_budget * 0.08))
+        old = self.window.find(self._progress_id) if self._progress_id else None
+        # ~8% of the budget, and never more than the room the window has left
+        # (the note is written after the cut, so it must fit what remains)
+        room = self.token_budget - (self.window.total_tokens() - (old.tokens if old else 0))
+        cap = min(max(40, int(self.token_budget * 0.08)), room - estimate_tokens(PROGRESS_HEAD) - 8)
         items: list[str] = []
         used = 0
         for label in reversed(self._progress):
             t = estimate_tokens(label) + 1
-            if items and used + t > cap:
+            if used + t > cap:
                 break
             items.append(label)
             used += t
         items.reverse()
         older = len(self._progress) - len(items)
         text = (PROGRESS_HEAD + (f"(+{older} earlier) " if older else "") + "; ".join(items))
-        old = self.window.find(self._progress_id) if self._progress_id else None
         if old is not None:
             if old.content != text:
                 new = replace(old, content=text)

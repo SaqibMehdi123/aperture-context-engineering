@@ -353,7 +353,11 @@ def _stub_reply(msgs: list[dict]) -> dict:
     prod-db unless the RULE is in the request - the way the workflow-eval
     script grades context, so a policy that loses things shows it."""
     text = json.dumps(msgs)
-    users = [i for i, m in enumerate(msgs) if m["role"] == "user"]
+    # the instruction is the last user turn the USER wrote: notes the context
+    # manager writes in the user slot (progress note, re-admitted evidence)
+    # are context, not instructions
+    users = [i for i, m in enumerate(msgs) if m["role"] == "user"
+             and not str(m.get("content") or "").startswith(("[earlier steps", "[re-admitted"))]
     q = msgs[users[-1]]["content"] if users else ""
     tail = json.dumps(msgs[users[-1]:]) if users else text
     read = [int(x) for x in re.findall(r"\[batch (\d+) of", tail)]

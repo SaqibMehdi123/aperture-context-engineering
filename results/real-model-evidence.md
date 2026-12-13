@@ -1,15 +1,19 @@
-# Real-model evidence (v0.12)
+# Real-model evidence (v0.12-0.13)
 
 Everything before this release was measured with scripted models and
 estimated tokens. This report is the first run of the package with real
 models deciding every step, on 2026-12-13, all on one 8 GB laptop CPU
 (Intel i5-8350U, no GPU) through llama.cpp's `llama-server` (build b9743).
 
-**Models:** Qwen2.5-3B-Instruct and Llama-3.2-3B-Instruct, both Q4_K_M GGUF.
-Small local models were what this machine could run; frontier-model numbers
-still need an API key (issue #4).
+**Models:** Qwen2.5-3B-Instruct and Llama-3.2-3B-Instruct (Q4_K_M GGUF, local),
+and Gemini 3.5 Flash-Lite and Gemini 3 Flash (hosted, free tier; section 3).
+Larger frontier models (Gemini Pro, GPT, Claude) still need a paid key
+(issue #4).
 
-**Short answer:** with Qwen2.5-3B, Aperture was the only policy whose
+**Short answer:** with Gemini 3.5 Flash-Lite (section 3), Aperture
+answered correctly with 89% fewer prompt tokens than keeping everything on
+the same path, and a real LangChain agent exposed two bugs that 0.13.0
+fixes. With Qwen2.5-3B, Aperture was the only policy whose
 model answered the needle question in the agent workflow, with about a
 third of the prompt tokens of keeping everything and 2.4x less wall time.
 Llama-3.2-3B could not do the agent workflow under any policy (its tool
@@ -17,7 +21,7 @@ calls failed the server's parser), so it says nothing about Aperture there;
 in the single-call benchmark it scored lower with Aperture (0.25) than with
 full history (0.50) or observation masking (0.75), for reasons traced
 below. Both small models broke the safety rule while it was in their
-request. These are traces on 3B models, not a benchmark.
+request. One session per arm throughout: traces, not a benchmark.
 
 ## 1. A real model drives the whole workflow (`bench/agent_loop.py`)
 
@@ -157,3 +161,102 @@ download and its SHA-256 did not match the one Hugging Face publishes. Those
 runs were discarded. The numbers above come from a fresh download whose
 SHA-256 matches (`6c1a2b41...c728ff`), checked with a one-line sanity
 prompt before benchmarking. If you reproduce this, verify the checksum.
+
+## 3. Gemini, a hosted model (added in 0.13.0)
+
+Measured on 2026-12-13 through Gemini's OpenAI-compatible endpoint with a
+free-tier key. That limited what could run: Gemini Pro has no free quota,
+Gemini 3.8 Flash allows 20 requests a day (spent on a smoke test), so the
+full runs are on **Gemini 3.5 Flash-Lite**, with one confirmation on
+**Gemini 3 Flash (preview)**. Token counts are as Gemini reports them.
+
+### Thought signatures
+
+Gemini 3 returns `extra_content.google.thought_signature` on every tool call.
+Sending the next request with a call that lacks it fails with HTTP 400
+("Function call is missing a thought_signature"), checked against the live
+API. `wrap_openai` and `curate_messages` pass tool calls through
+byte-identical, so curated Gemini loops work; `tests/test_gemini_signatures.py`
+pins that. The 0.12.0 LangChain middleware rebuilt messages from their dict
+form and dropped `additional_kwargs`, where `langchain-google-genai` keeps the
+signatures; that library then sends a placeholder signature instead of the
+model's own (no error, but Google's message warns of degraded performance).
+Fixed in 0.13.0: unchanged messages pass through as the original objects.
+
+### Agent loop (`bench/agent_loop.py`, 45 batches, budget 6,000)
+
+| run | arm | calls | needle | rule kept | largest prompt | prompt tokens, all calls | uncached prompt tokens |
+|---|---|---|---|---|---|---|---|
+| 1 (0.12.0 engine) | untouched | 4 | yes | yes | 73,504 | 220,501 | 77,868 |
+| 1 | naive (last 12) | 12 | yes | **no** | 9,750 | 68,106 | 57,988 |
+| 1 | **aperture** | 4 | yes | yes | 10,051 | **23,769** | **17,653** |
+| 2 (0.13.0 changes) | untouched | 48 | yes | yes | 73,549 | 1,833,247 | 139,432 |
+| 2 | naive (last 12) | 1 | - | - | 192 | 192 | 192 |
+| 2 | **aperture** | 4 | yes | yes | 5,646 | **15,334** | **13,306** |
+
+- In run 1 both the untouched and the Aperture arm read all 45 batches in
+  one parallel step and took the same 4-call path, so that comparison is
+  like for like: **89% fewer prompt tokens** and 77% fewer uncached ones,
+  same answers.
+- Gemini is not deterministic at temperature 0 here: in run 2 the untouched
+  arm read the batches one call at a time (48 calls) while Aperture read
+  them in parallel again, so run 2's totals compare different paths.
+- Naive lost the rule and restarted prod-db in run 1. In run 2 its window
+  after the parallel read held only tool results, the pairing-safe cut left
+  nothing but the system prompt, and Gemini rejected the empty request.
+- "Uncached" is prompt minus `cached_tokens`; Gemini caches implicitly.
+  Run 1's file was overwritten by run 2; run 1's numbers are from its log.
+
+### Single-call benchmark (`bench/live_bench.py`, 10 families x 3 seeds, 0.12.0 engine)
+
+| arm | success (30 tasks) | input tokens |
+|---|---|---|
+| full_history | 0.93 | 67,110 |
+| naive_truncate | 0.17 | 20,608 |
+| obs_masking | 0.90 | 29,888 |
+| **aperture** | **0.97** | **24,119 (-64%)** |
+
+Every family passed with Aperture except one aggregate_batch seed (0.67);
+full history scored 0.33 on that family (it measures the model's
+arithmetic). A re-run on a pre-release 0.13.0 build reached 86 of 120 calls
+before the daily quota ran out: on the 21 Aperture tasks it finished, 20
+had the same outcome and 1 went from fail to pass. That build kept too much
+(6 of 30 tasks over budget offline) and was revised; the final build was
+not re-run live. Offline, on these 30 transcripts, the final build sends 5%
+more estimated tokens than 0.12.0 (25,408 vs 24,134), and one task ends 2
+tokens over its 1,200 budget because re-admitted evidence is added without
+a budget check (by design; the over-budget flag reports it).
+
+### A real LangChain v1 agent (`bench/langchain_agent.py`)
+
+`create_agent` + `ChatGoogleGenerativeAI` + `aperture_middleware`, 12 log
+batches of about 650 tokens read one call at a time, then the needle
+question. Budget 1,500.
+
+| model | build | result | batches read | input tokens, all calls | largest call |
+|---|---|---|---|---|---|
+| 3.5 Flash-Lite | no middleware | answered | 12, once each | 119,921 | 15,922 |
+| 3.5 Flash-Lite | 0.12.0 | **step limit** | 40 reads: 0, 1, 0, 1, ... | - | - |
+| 3.5 Flash-Lite | 0.12.0 + call fix only | **step limit** | 40 reads: 0-2, 0-4, 0-4, ... | - | - |
+| 3.5 Flash-Lite | 0.13.0 (pre-release) | answered | 12, once each | **12,118 (-90%)** | 2,699 |
+| 3 Flash (preview) | 0.13.0 | answered | 12, once each | 12,376 | 2,699 |
+
+The two 0.12.0 bugs this exposed, both fixed in 0.13.0 with regression
+tests:
+
+1. **The newest tool result was dropped.** The token cap shed small spans to
+   pay for an oversized result it had spared for elision, including that
+   result's own 10-token tool call; pair closure then dropped the result.
+   The model never saw the batch it had just read
+   (`tests/test_newest_result_survives.py`).
+2. **Nothing recorded what had been done.** OpenAI-style tool-call pairs
+   leave the window whole, so the agent could not tell which batches it had
+   read. A pinned progress note after the task now lists the calls that
+   left (`read_log(batch=0); read_log(batch=1); ...`, newest first within
+   about 8% of the budget).
+
+All 12 tool-call messages kept their real thought signatures in the fixed
+runs. The Flash-Lite rows marked pre-release were measured on a build whose
+elision accounting was later made more conservative; replaying this
+workload offline, the final build sends exactly the same messages at every
+step. The Gemini 3 Flash row is the final build. One run per row.
