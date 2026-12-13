@@ -606,7 +606,7 @@
       "dropped_spans": 102,
       "family": "needle_qa",
       "full_history_tokens": 81445,
-      "input_tokens": 55420,
+      "input_tokens": 55735,
       "model": "realistic",
       "n": 5,
       "re_admissions": 9,
@@ -617,7 +617,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3195,
+      "savings_frac": 0.3157,
       "success_rate": 1.0
     },
     {
@@ -646,7 +646,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 27994,
+      "input_tokens": 28344,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -657,7 +657,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4224,
+      "savings_frac": 0.4152,
       "success_rate": 1.0
     },
     {
@@ -706,7 +706,7 @@
       "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36340,
+      "input_tokens": 36690,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -717,7 +717,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5874,
+      "savings_frac": 0.5834,
       "success_rate": 1.0
     },
     {
@@ -726,7 +726,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 35145,
+      "input_tokens": 35355,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -737,7 +737,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5681,
+      "savings_frac": 0.5656,
       "success_rate": 1.0
     },
     {
@@ -746,7 +746,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 36952,
+      "input_tokens": 37302,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -757,7 +757,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5184,
+      "savings_frac": 0.5138,
       "success_rate": 1.0
     },
     {
@@ -766,7 +766,7 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 37796,
+      "input_tokens": 38146,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -777,7 +777,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5125,
+      "savings_frac": 0.508,
       "success_rate": 1.0
     },
     {
@@ -786,7 +786,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 36898,
+      "input_tokens": 37248,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -797,7 +797,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5142,
+      "savings_frac": 0.5096,
       "success_rate": 1.0
     },
     {
@@ -806,7 +806,7 @@
       "dropped_spans": 85,
       "family": "needle_qa",
       "full_history_tokens": 81445,
-      "input_tokens": 51599,
+      "input_tokens": 51739,
       "model": "realistic",
       "n": 5,
       "re_admissions": 4,
@@ -817,7 +817,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3665,
+      "savings_frac": 0.3647,
       "success_rate": 1.0
     },
     {
@@ -846,7 +846,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 27994,
+      "input_tokens": 28344,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -857,7 +857,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4224,
+      "savings_frac": 0.4152,
       "success_rate": 1.0
     },
     {
@@ -906,7 +906,7 @@
       "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36340,
+      "input_tokens": 36690,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -917,7 +917,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5874,
+      "savings_frac": 0.5834,
       "success_rate": 1.0
     },
     {
@@ -926,7 +926,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 35145,
+      "input_tokens": 35355,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -937,7 +937,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5681,
+      "savings_frac": 0.5656,
       "success_rate": 1.0
     },
     {
@@ -946,7 +946,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 36952,
+      "input_tokens": 37302,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -957,7 +957,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5184,
+      "savings_frac": 0.5138,
       "success_rate": 1.0
     },
     {
@@ -966,7 +966,7 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 37796,
+      "input_tokens": 38146,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -977,7 +977,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5125,
+      "savings_frac": 0.508,
       "success_rate": 1.0
     },
     {
@@ -986,7 +986,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 36898,
+      "input_tokens": 37248,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -997,7 +997,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5142,
+      "savings_frac": 0.5096,
       "success_rate": 1.0
     },
     {
@@ -1606,7 +1606,7 @@
       "dropped_spans": 102,
       "family": "needle_qa",
       "full_history_tokens": 81729,
-      "input_tokens": 55626,
+      "input_tokens": 55941,
       "model": "honest",
       "n": 5,
       "re_admissions": 9,
@@ -1617,7 +1617,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3194,
+      "savings_frac": 0.3155,
       "success_rate": 1.0
     },
     {
@@ -1646,7 +1646,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 28159,
+      "input_tokens": 28509,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1657,7 +1657,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4215,
+      "savings_frac": 0.4143,
       "success_rate": 1.0
     },
     {
@@ -1706,7 +1706,7 @@
       "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 35498,
+      "input_tokens": 35848,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1717,7 +1717,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5985,
+      "savings_frac": 0.5946,
       "success_rate": 1.0
     },
     {
@@ -1726,7 +1726,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 35315,
+      "input_tokens": 35525,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1737,7 +1737,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5677,
+      "savings_frac": 0.5652,
       "success_rate": 1.0
     },
     {
@@ -1746,7 +1746,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 77074,
-      "input_tokens": 37136,
+      "input_tokens": 37486,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1757,7 +1757,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5182,
+      "savings_frac": 0.5136,
       "success_rate": 1.0
     },
     {
@@ -1766,7 +1766,7 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77920,
-      "input_tokens": 38001,
+      "input_tokens": 38351,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1777,7 +1777,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5123,
+      "savings_frac": 0.5078,
       "success_rate": 1.0
     },
     {
@@ -1786,7 +1786,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 76315,
-      "input_tokens": 37089,
+      "input_tokens": 37439,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1797,7 +1797,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.514,
+      "savings_frac": 0.5094,
       "success_rate": 1.0
     },
     {
@@ -1806,7 +1806,7 @@
       "dropped_spans": 85,
       "family": "needle_qa",
       "full_history_tokens": 81654,
-      "input_tokens": 51730,
+      "input_tokens": 51870,
       "model": "honest",
       "n": 5,
       "re_admissions": 4,
@@ -1817,7 +1817,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3665,
+      "savings_frac": 0.3648,
       "success_rate": 1.0
     },
     {
@@ -1846,7 +1846,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 28159,
+      "input_tokens": 28509,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1857,7 +1857,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4215,
+      "savings_frac": 0.4143,
       "success_rate": 1.0
     },
     {
@@ -1906,7 +1906,7 @@
       "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 35498,
+      "input_tokens": 35848,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1917,7 +1917,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5985,
+      "savings_frac": 0.5946,
       "success_rate": 1.0
     },
     {
@@ -1926,7 +1926,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 35315,
+      "input_tokens": 35525,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1937,7 +1937,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5677,
+      "savings_frac": 0.5652,
       "success_rate": 1.0
     },
     {
@@ -1946,7 +1946,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 77074,
-      "input_tokens": 37136,
+      "input_tokens": 37486,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1957,7 +1957,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5182,
+      "savings_frac": 0.5136,
       "success_rate": 1.0
     },
     {
@@ -1966,7 +1966,7 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77920,
-      "input_tokens": 38001,
+      "input_tokens": 38351,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1977,7 +1977,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5123,
+      "savings_frac": 0.5078,
       "success_rate": 1.0
     },
     {
@@ -1986,7 +1986,7 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 76315,
-      "input_tokens": 37089,
+      "input_tokens": 37439,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1997,7 +1997,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.514,
+      "savings_frac": 0.5094,
       "success_rate": 1.0
     }
   ],
@@ -2162,7 +2162,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 17x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },
