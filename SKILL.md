@@ -31,7 +31,8 @@ first; open the `references/` files only when a step points there.
 | You want numbers before touching a loop | Mode 4 - audit a transcript |
 | Code calls an OpenAI or Anthropic SDK client directly | Mode 1, one line: `wrap_openai(client)` / `wrap_anthropic(client)` |
 | A loop that sends a `messages` list each call | Mode 1 - `MessageCurator` |
-| LangGraph `create_react_agent` | Mode 1, one line: `pre_model_hook=langgraph_pre_model_hook(token_budget=...)` (Pattern 4 in `references/integration.md`) |
+| LangChain v1 `create_agent` | Mode 1, one line: `middleware=[aperture_middleware(token_budget=...)]` (Pattern 4 in `references/integration.md`) |
+| LangGraph `create_react_agent` (deprecated) | Mode 1, one line: `pre_model_hook=langgraph_pre_model_hook(token_budget=...)` (Pattern 4) |
 | You own the loop and want probes, ledger, checkpoints | Mode 2 - `Curator` |
 | The model should fetch old evidence itself | Mode 3 - `archive_search` tool (combine with 1 or 2) |
 | Short sessions, strong prompt caching, nothing overflows | Probably nothing: full history is often cheapest (measure with `cost_estimate()`) |
@@ -59,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 239 tests
+python -m pytest tests/ -q            # 242 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -248,13 +249,14 @@ outside the model. Details and recommended layering:
 
 | File | Open when |
 | --- | --- |
-| `references/integration.md` | wiring a framework (OpenAI, Anthropic, LangGraph, sub-agents), provider-native features |
+| `references/integration.md` | wiring a framework (OpenAI, Anthropic, LangChain v1, LangGraph, sub-agents), provider-native features |
 | `references/tuning.md` | changing any knob, calibrating tokens |
 | `references/security-model.md` | prompt injection, trust boundaries, what is and isn't guaranteed |
 | `references/agent-playbook.md` | managing context by hand (no library) |
 | `references/architecture.md` | how the runtime works, design history |
 | `references/live-findings.md` | the recorded live-model failures behind the design |
 | `bench/live_bench.py` | measuring on a REAL model (provider-billed tokens; `--dry-run` is free) |
+| `bench/agent_loop.py` | a REAL model driving a whole tool loop through `wrap_openai` (`--self-test` is free) |
 | `results/eval-report.md` | full measured tables (synthetic tasks, stub models) |
 
 Measured on the bundled deterministic suite (10 task families, 6 languages,

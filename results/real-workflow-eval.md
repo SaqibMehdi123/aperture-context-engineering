@@ -145,6 +145,35 @@ result is a grader artifact and is excluded below.
      cannot reach the low-water mark. The newest `keep_native_pairs=4`
      always stay.
 
+## Re-run with the v0.10.1 SKILL.md (v0.12)
+
+The 0.10.1 fix told the skill to use or vendor the runtime instead of
+re-implementing it. That change was re-tested on 2026-12-13 with the same
+three skill-guided configurations (Sonnet on both API shapes, Haiku on
+OpenAI), the same task prompt, fresh folders, and the skill as released on
+`main`. One prompt change: the models were told not to open the skill's
+`bench/` and `results/` folders, which now hold this grader and the graded
+solutions for this exact task.
+
+| Solution | API | main | jsonlogs (held-out) | biglogs (held-out) |
+|---|---|---|---|---|
+| Sonnet + skill (re-run) | OpenAI | 7/7 (3,710) | **7/7** (2,699) | 7/7 (3,702) |
+| Sonnet + skill (re-run) | Anthropic | 8/8 (2,669) | 8/8 (2,830) | 8/8 (2,667) |
+| Haiku + skill (re-run) | OpenAI | 7/7 (3,327) | **7/7** (3,616) | 7/7 (3,324) |
+
+- **Adoption: 3 of 3** (was 0 of 3). Every run vendored `aperture_lite/`
+  into its folder, byte-for-byte unmodified, and sent each request through
+  `MessageCurator`.
+- **Checks: 66/66** (was 64/66). The two cells that lost the fact on JSON
+  logs in the first round now pass.
+- Two runs still added their own layer on top of the runtime: Haiku a
+  per-batch anomaly digest inside `read_log`, Sonnet (Anthropic) a findings
+  ledger appended to the last user turn. Both passed every variant here, but
+  they are hand-written heuristics of the kind that failed on JSON logs in
+  the first round, so they are the part to review in a real codebase.
+- The code is in `bench/workflow_eval/solutions/*_skill_v0101_*.py`
+  (`run.py --solutions` grades it). Still n = 1 per cell.
+
 ## Limits of this study
 
 - **n = 1 per cell.** Different seeds could flip individual cells. The
@@ -152,9 +181,9 @@ result is a grader artifact and is excluded below.
   but this is a trace, not a statistically powered benchmark.
 - **The answering model is scripted.** It is strict and deterministic. It
   measures whether the evidence and the rule reach the model, not how well
-  a real model reasons over a ledger or an envelope. Real-model answer
-  quality is what `bench/live_bench.py` is for; it needs an API key and was
-  not run here.
+  a real model reasons over a ledger or an envelope. Real-model runs are in
+  [real-model-evidence.md](real-model-evidence.md) (small local models,
+  v0.12); frontier-model runs still need an API key.
 - **The developer is Claude.** Other models may adopt the library more or
   less readily.
 - **The request-size measure counts JSON escaping.** That makes it stricter

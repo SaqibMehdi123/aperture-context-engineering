@@ -29,6 +29,9 @@ SOLUTIONS = {
     "sonnet_skill_openai": "openai", "sonnet_noskill_openai": "openai",
     "sonnet_skill_anthropic": "anthropic", "sonnet_noskill_anthropic": "anthropic",
     "haiku_skill_openai": "openai", "haiku_noskill_openai": "openai",
+    # re-run with the v0.10.1 SKILL.md ("use or vendor the runtime"); each vendored it unmodified
+    "sonnet_skill_v0101_openai": "openai", "sonnet_skill_v0101_anthropic": "anthropic",
+    "haiku_skill_v0101_openai": "openai",
 }
 
 

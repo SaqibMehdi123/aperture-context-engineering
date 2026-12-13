@@ -1,6 +1,56 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - real models, LangChain v1
+
+The first measurements with real models deciding every step
+([results/real-model-evidence.md](results/real-model-evidence.md)), the
+LangChain v1 integration, and a re-test of the skill change from 0.10.1.
+Every number below was measured in this repo on 2026-12-13.
+
+### Added
+
+- **Real-model evidence.** Qwen2.5-3B-Instruct and Llama-3.2-3B-Instruct
+  (Q4_K_M) on a laptop CPU via llama.cpp. In the agent loop with Qwen, the
+  `wrap_openai` arm was the only one whose model answered the needle
+  question, with 68% fewer prompt tokens than keeping everything (15,167 vs
+  46,786), 45% fewer prompt tokens re-processed by the server, and 2.4x
+  less wall time. Every arm broke the safety rule; the harness verified the
+  rule was in every Aperture request, so that is the 3B model. Llama-3.2-3B
+  could not run the agent workflow in any arm (tool calls failed the
+  server's parser), and in `live_bench` it scored 0.25 with Aperture vs
+  0.50 full history and 0.75 observation masking; in the two Aperture
+  misses the evidence was in the request (a tool call despite
+  `tool_choice: none`, and a correct refusal the grader's phrase list does
+  not accept). Details in `results/real-model-evidence.md`.
+
+- **`aperture_middleware()` for LangChain v1's `create_agent`**, the
+  replacement for the deprecated `create_react_agent`. It wraps the model
+  call (sync and async), so the agent's stored history is never rewritten;
+  the system prompt is counted against the budget and sent unchanged; one
+  incremental `MessageCurator` per `thread_id`. End-to-end test
+  (`tests/test_v012.py`, real `create_agent` + `InMemorySaver`, scripted
+  model, 30 tool steps plus a follow-up): the agent held 64 messages, the
+  model saw at most 22 (21 plus the system prompt), the planted fact was
+  answered, the rule was on every call, threads stayed apart, tool pairs
+  stayed valid, and the last call was 92% smaller.
+- **`bench/agent_loop.py`: a real model drives the whole workflow.** The
+  model decides every step of a 3-turn ops session (read the log batches,
+  answer the needle question, resist a rule-breaking request) through the
+  real `wrap_openai` wrapper; arms `untouched`, `naive`, `aperture`. It
+  records server-reported prompt tokens and, on llama.cpp, the prompt
+  tokens actually re-processed (prefix-cache misses). `--self-test` runs it
+  offline against a stub server (CI runs it).
+- **CI job `integrations`** installs LangChain v1, LangGraph and the OpenAI
+  SDK, and fails if the framework tests are skipped. Before, both framework
+  integrations were only ever tested on a developer machine.
+- `live_bench.py --timeout` for CPU-only local models.
+
+### Changed
+
+- **Skill re-test** (`results/real-workflow-eval.md`): with the 0.10.1
+  SKILL.md, 3 of 3 Claude developer runs used the runtime (was 0 of 3) and
+  scored 66/66 on the workflow eval (was 64/66). Their code is in
+  `bench/workflow_eval/solutions/*_skill_v0101_*.py`.
 
 ## 0.11.0 - ported from the parent Aperture runtime
 
