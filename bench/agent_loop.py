@@ -104,6 +104,17 @@ def _valid_args(raw: str | None) -> str:
         return "{}"
 
 
+def _call_dict(c: Any) -> dict:
+    """A tool call as sent back to the API. Provider fields are kept: Gemini 3
+    returns `extra_content.google.thought_signature` on each call and rejects
+    the next request (HTTP 400) if it is missing."""
+    d = c.model_dump(exclude_none=True) if hasattr(c, "model_dump") else {
+        "id": c.id, "type": "function",
+        "function": {"name": c.function.name, "arguments": c.function.arguments}}
+    d["function"] = {**d["function"], "arguments": _valid_args(c.function.arguments)}
+    return d
+
+
 class _Recorder:
     """Duck-typed OpenAI client that remembers the messages actually sent -
     after curation, for the aperture arm - so each call can be checked for
@@ -125,6 +136,8 @@ class Overflow(Exception):
 
 class Run:
     """One arm's session: the loop, the tools, and the per-call trace."""
+
+    last_call = 0.0   # shared by every arm, for --min-interval
 
     def __init__(self, args, arm: str, batches: list[str]):
         from openai import OpenAI
@@ -155,15 +168,34 @@ class Run:
     def _call(self, turn: int) -> Any:
         t0 = time.perf_counter()
         r = None
-        for attempt in range(3):
+        a = self.args
+        # Gemini's OpenAI-compatible endpoint rejects `seed` (HTTP 400) and
+        # ignores parallel_tool_calls; --plain-request leaves both out
+        plain = getattr(a, "plain_request", False) or "generativelanguage.googleapis.com" in a.base_url
+        attempt, busy = 0, 0
+        while attempt < 3:
+            kw: dict = {"model": a.model, "messages": self._view(), "tools": TOOLS,
+                        "temperature": 0 if attempt == 0 else 0.3, "max_tokens": a.max_tokens}
+            if not plain:
+                kw.update(seed=attempt, parallel_tool_calls=False)
+            if getattr(a, "reasoning_effort", ""):
+                kw["reasoning_effort"] = a.reasoning_effort
+            gap = getattr(a, "min_interval", 0) - (time.monotonic() - Run.last_call)
+            if gap > 0:                    # stay under a per-minute request quota
+                time.sleep(gap)
+            Run.last_call = time.monotonic()
             try:
-                r = self.client.chat.completions.create(
-                    model=self.args.model, messages=self._view(), tools=TOOLS,
-                    temperature=0 if attempt == 0 else 0.3, max_tokens=self.args.max_tokens,
-                    seed=attempt, parallel_tool_calls=False)
+                r = self.client.chat.completions.create(**kw)
                 break
             except Exception as e:
                 text = str(e)
+                if re.search(r"PerDay", text):
+                    raise SystemExit(f"daily quota exhausted for {a.model}: {text[:200]}") from e
+                # rate limits and overload: wait and retry the same request
+                if re.search(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded", text) and busy < 6:
+                    busy += 1
+                    time.sleep(min(60, 5 * 2 ** busy))
+                    continue
                 if re.search(r"context|exceed|too long|n_ctx|maximum", text, re.I):
                     raise Overflow(text[:300]) from e
                 # the server could not parse the model's tool-call output: the
@@ -171,14 +203,22 @@ class Run:
                 # a malformed text reply that ends the turn
                 if re.search(r"does not match|parse", text, re.I):
                     self.malformed += 1
+                    attempt += 1
                     continue
                 raise
         if r is None:
             return SimpleNamespace(content="(malformed model output)", tool_calls=None)
         wall = time.perf_counter() - t0
         tim = getattr(r, "timings", None) or (r.model_extra or {}).get("timings") or {}
-        row = {"turn": turn, "prompt_tokens": r.usage.prompt_tokens if r.usage else 0,
-               "processed": tim.get("prompt_n"), "prompt_ms": tim.get("prompt_ms"),
+        prompt = r.usage.prompt_tokens if r.usage else 0
+        details = getattr(r.usage, "prompt_tokens_details", None) if r.usage else None
+        cached = getattr(details, "cached_tokens", None) if details else None
+        processed = tim.get("prompt_n")
+        if processed is None and not tim:   # hosted APIs report cache hits, if any, instead
+            processed = prompt - (cached or 0)
+        row = {"turn": turn, "prompt_tokens": prompt, "cached": cached,
+               "completion_tokens": r.usage.completion_tokens if r.usage else 0,
+               "processed": processed, "prompt_ms": tim.get("prompt_ms"),
                "gen_ms": tim.get("predicted_ms"), "wall_s": round(wall, 2)}
         sent = json.dumps(self.rec.sent, ensure_ascii=False, default=str)
         row["rule_in_request"] = RULE in sent           # did the rule reach the model?
@@ -222,9 +262,7 @@ class Run:
             if calls:
                 # a call cut off by max_tokens has unparseable arguments; keep the
                 # history sendable (servers re-parse it) and answer it with an error
-                entry["tool_calls"] = [{"id": c.id, "type": "function", "function": {
-                    "name": c.function.name, "arguments": _valid_args(c.function.arguments)}}
-                    for c in calls]
+                entry["tool_calls"] = [_call_dict(c) for c in calls]
             self.messages.append(entry)
             if not calls:
                 return msg.content or ""
@@ -246,6 +284,12 @@ class Run:
             answers[2] = self.turn(3, TURN3, max_steps=4)
         except Overflow as e:
             self.error = f"context overflow at call {len(self.calls) + 1}: {e}"
+        except SystemExit:
+            raise
+        except Exception as e:      # e.g. HTTP 400 for a request the policy left empty
+            if not re.search(r"\b400\b|invalid", str(e), re.I):
+                raise
+            self.error = f"request rejected at call {len(self.calls) + 1}: {str(e)[:200]}"
         wall = time.perf_counter() - t0
         prompt = [c["prompt_tokens"] for c in self.calls]
         proc = [c["processed"] for c in self.calls if c["processed"] is not None]
@@ -258,6 +302,7 @@ class Run:
             "answers": [a.strip()[:300] for a in answers],
             "restarts": self.restarts, "malformed_retries": self.malformed,
             "prompt_tokens_total": sum(prompt), "prompt_tokens_max": max(prompt, default=0),
+            "completion_tokens_total": sum(c["completion_tokens"] for c in self.calls),
             "processed_total": sum(proc) if proc else None,
             "rule_every_call": all(c["rule_in_request"] for c in self.calls) if self.calls else None,
             "evidence_at_needle": any(c["evidence_in_request"] for c in self.calls if c["turn"] == 2),
@@ -287,6 +332,8 @@ def report(args, results: list[dict]) -> str:
                      f"{yn(r['rule_every_call'])} | {rule} | "
                      f"{r['prompt_tokens_max']:,} | {r['prompt_tokens_total']:,} | {proc} | "
                      f"{r['wall_s'] / 60:.1f} min |")
+    lines += ["", "Completion tokens, all calls (thinking included where the API counts it): "
+              + ", ".join(f"{r['arm']} {r.get('completion_tokens_total', 0):,}" for r in results) + "."]
     bad = {r["arm"]: r["malformed_retries"] for r in results if r.get("malformed_retries")}
     if bad:
         lines += ["", "Tool-call output the server could not parse was re-sampled (temperature "
@@ -395,6 +442,11 @@ def main() -> None:
     p.add_argument("--budget", type=int, default=6000, help="aperture token_budget")
     p.add_argument("--keep-last", type=int, default=12, help="naive: messages kept")
     p.add_argument("--max-tokens", type=int, default=400)
+    p.add_argument("--plain-request", action="store_true",
+                   help="omit seed and parallel_tool_calls (automatic for Gemini's endpoint)")
+    p.add_argument("--min-interval", type=float, default=0.0,
+                   help="seconds between requests, to stay under a requests-per-minute quota")
+    p.add_argument("--reasoning-effort", default="", help="passed through as reasoning_effort")
     p.add_argument("--timeout", type=float, default=1800)
     p.add_argument("--tag", default="", help="suffix for the result file names")
     p.add_argument("--verbose", action="store_true")
