@@ -65,9 +65,12 @@ def test_mistral_calls_remain_paired_under_a_small_budget(mistral_messages):
     assert answered == [call["id"] for call in sent]
     assert mistral_messages[-1] in out
     # Same shape: every message is an untouched original, or a plain-text
-    # note Aperture added (string content, which Mistral accepts).
+    # note Aperture added (string content, which Mistral accepts). Every such
+    # note starts with a bracketed marker; a flattened original turn would not.
     for message in out:
         assert message in mistral_messages or (
-            message["role"] == "user" and isinstance(message["content"], str)
+            message["role"] == "user"
+            and isinstance(message["content"], str)
+            and message["content"].startswith("[")
         ), message
     assert mistral_messages[2] not in out  # the large result really left the window
