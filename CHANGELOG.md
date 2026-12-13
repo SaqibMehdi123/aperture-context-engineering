@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added tight-budget Cohere v2 tool-call tests preserving tool plans, document blocks and call/result pairing during compaction.
 - Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
 
 ## 0.13.0 - Gemini, and two bugs a real agent found
