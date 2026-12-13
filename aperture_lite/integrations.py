@@ -40,7 +40,8 @@ from typing import Any, Callable
 from aperture_lite.adapters import CurationReport, MessageCurator
 from aperture_lite.emit import _sys_text, split_system
 
-__all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook"]
+__all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook",
+           "aperture_middleware"]
 
 
 class ApertureHandle:
@@ -258,3 +259,71 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Call
     else:
         hook.__annotations__ = {**hook.__annotations__, "config": RunnableConfig}
     return hook
+
+
+# -- LangChain v1 (create_agent) ---------------------------------------------
+def _current_thread_id() -> str:
+    """thread_id of the LangGraph run we are inside, or "default"."""
+    try:
+        from langgraph.config import get_config
+        return _thread_id(get_config())
+    except Exception:  # not inside a runnable context, or no langgraph
+        return "default"
+
+
+def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
+    """Middleware for LangChain v1's `create_agent` (the replacement for the
+    deprecated `create_react_agent`): curates what the model sees on every
+    model call.
+
+        from langchain.agents import create_agent
+        from aperture_lite import aperture_middleware
+
+        mw = aperture_middleware(token_budget=24_000, taint_all_tool_output=True)
+        agent = create_agent(model, tools, middleware=[mw], checkpointer=...)
+        agent.invoke({"messages": [...]}, {"configurable": {"thread_id": "t1"}})
+        mw.last_report.savings_frac
+
+    It wraps the model call (`wrap_model_call` / `awrap_model_call`), so the
+    agent's stored history is never rewritten: only the request is curated.
+    The system prompt is counted against the budget and sent unchanged.
+    One incremental `MessageCurator` per `thread_id` (`mw.curator_for(tid)`,
+    oldest evicted past `max_threads`); `options` are MessageCurator/Curator
+    arguments. Needs `langchain>=1.0` installed; aperture_lite itself still
+    imports nothing at module load."""
+    from langchain.agents.middleware import AgentMiddleware
+    from langchain_core.messages import convert_to_messages
+
+    class ApertureMiddleware(AgentMiddleware):
+        def __init__(self) -> None:
+            super().__init__()
+            self.threads: dict[str, MessageCurator] = {}
+            self.last_report: CurationReport | None = None
+
+        def curator_for(self, thread_id: str = "default") -> MessageCurator:
+            if thread_id not in self.threads:
+                if len(self.threads) >= max_threads:     # bounded memory
+                    self.threads.pop(next(iter(self.threads)))
+                self.threads[thread_id] = MessageCurator(**options)
+            return self.threads[thread_id]
+
+        def _curate(self, request: Any) -> Any:
+            msgs = [_lc_to_dict(m) for m in (request.messages or [])]
+            if not msgs:
+                return request
+            sys_text = request.system_prompt or ""
+            head = [{"role": "system", "content": sys_text}] if sys_text else []
+            curated, report = self.curator_for(_current_thread_id()).curate(head + msgs)
+            self.last_report = report
+            if head and curated and curated[0].get("role") == "system" \
+                    and _sys_text(curated[0].get("content")) == sys_text:
+                curated = curated[1:]        # request.system_message is sent as-is
+            return request.override(messages=convert_to_messages(curated))
+
+        def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+            return handler(self._curate(request))
+
+        async def awrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+            return await handler(self._curate(request))
+
+    return ApertureMiddleware()

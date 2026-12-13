@@ -73,6 +73,7 @@ ANTHROPIC_TOOLS = [{
     "input_schema": {"type": "object", "properties": {}},
 }]
 ANSWER_RULE = " Answer from the conversation only; do not call tools."
+TIMEOUT = 120.0  # seconds per HTTP call; --timeout raises it for slow local models
 
 
 # --------------------------------------------------------------------------
@@ -153,7 +154,7 @@ def _post(url: str, headers: dict, body: dict, retries: int = 4) -> dict:
     for attempt in range(retries):
         req = urllib.request.Request(url, data=data, headers={"content-type": "application/json", **headers})
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:400]
@@ -224,9 +225,12 @@ def main() -> None:
     p.add_argument("--max-tokens", type=int, default=200)
     p.add_argument("--no-tools-param", action="store_true",
                    help="omit tools/tool_choice (servers that reject them)")
+    p.add_argument("--timeout", type=float, default=120.0, help="seconds per HTTP call (raise for CPU-only local models)")
     p.add_argument("--dry-run", action="store_true", help="offline: deterministic stub model")
     p.add_argument("--yes", action="store_true", help="actually call the API")
     args = p.parse_args()
+    global TIMEOUT
+    TIMEOUT = args.timeout
 
     if not args.dry_run and not args.model:
         p.error("--model is required (or use --dry-run)")
