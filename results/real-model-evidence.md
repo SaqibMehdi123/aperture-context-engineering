@@ -205,7 +205,8 @@ Fixed in 0.13.0: unchanged messages pass through as the original objects.
   after the parallel read held only tool results, the pairing-safe cut left
   nothing but the system prompt, and Gemini rejected the empty request.
 - "Uncached" is prompt minus `cached_tokens`; Gemini caches implicitly.
-  Run 1's file was overwritten by run 2; run 1's numbers are from its log.
+  Run 1's file was overwritten by run 2; its raw output is in
+  [gemini-raw-outputs.md](gemini-raw-outputs.md).
 
 ### Single-call benchmark (`bench/live_bench.py`, 10 families x 3 seeds, 0.12.0 engine)
 
@@ -259,4 +260,5 @@ All 12 tool-call messages kept their real thought signatures in the fixed
 runs. The Flash-Lite rows marked pre-release were measured on a build whose
 elision accounting was later made more conservative; replaying this
 workload offline, the final build sends exactly the same messages at every
-step. The Gemini 3 Flash row is the final build. One run per row.
+step. The Gemini 3 Flash row is the final build. One run per row; raw
+output in [gemini-raw-outputs.md](gemini-raw-outputs.md).
