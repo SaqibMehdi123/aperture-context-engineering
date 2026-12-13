@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
+- Known issue: re-admitted evidence can push a request well past its budget
+  (1,021 tokens against 350 in a minimal repro), not just the 2 tokens the
+  0.13.0 notes describe. `report.over_budget` flags it. Tracked in #16.
 
 ## 0.13.0 - Gemini, and two bugs a real agent found
 

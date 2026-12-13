@@ -226,7 +226,8 @@ had the same outcome and 1 went from fail to pass. That build kept too much
 not re-run live. Offline, on these 30 transcripts, the final build sends 5%
 more estimated tokens than 0.12.0 (25,408 vs 24,134), and one task ends 2
 tokens over its 1,200 budget because re-admitted evidence is added without
-a budget check (by design; the over-budget flag reports it).
+a budget check (the over-budget flag reports it). With one large archived
+result the overshoot can be a multiple of the budget; see issue #16.
 
 ### A real LangChain v1 agent (`bench/langchain_agent.py`)
 
