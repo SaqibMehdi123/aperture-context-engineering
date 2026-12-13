@@ -6,11 +6,12 @@ import json
 
 import pytest
 
-from aperture_lite import aperture_middleware
+pytest.importorskip("langchain.agents")  # optional dependency: skip the module without it
+
+from aperture_lite import aperture_middleware  # noqa: E402
 
 
 def _scripted_agent(mw, n_reads=30):
-    pytest.importorskip("langchain.agents")
     from langchain.agents import create_agent
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
     from langchain_core.messages import AIMessage
