@@ -211,8 +211,10 @@ How the hook behaves:
 - It keeps one incremental `MessageCurator` per `thread_id`, capped by
   `max_threads` (default 1024). When the cap is reached, the oldest thread
   is evicted.
-- It needs no langgraph import. Messages are duck-typed and returned as
-  OpenAI-style dicts that LangChain chat models accept.
+- It needs no langgraph import for duck-typed input, which comes back as
+  OpenAI-style dicts. LangChain message objects come back as LangChain
+  objects (since 0.13.0), the ones curation left unchanged exactly as they
+  came, so provider fields such as Gemini thought signatures survive.
 - AI `tool_calls` and `ToolMessage.tool_call_id` are preserved, so every
   call stays paired with its result.
 
@@ -322,6 +324,15 @@ All three round-trip in their own shape:
   `function_call_output` items are cleared in place (same `call_id`).
 - **Bedrock Converse**: `toolUse` blocks stay; `toolResult` blocks are
   cleared in place (same `toolUseId`, `status` kept).
+
+**Gemini 3 through the OpenAI-compatible endpoint**
+(`https://generativelanguage.googleapis.com/v1beta/openai/`): each tool call
+carries `extra_content.google.thought_signature`, and the API rejects the
+next request with HTTP 400 if a call comes back without it (checked against
+the live API, 2026-12-13). `wrap_openai` and `curate_messages` keep tool
+calls byte-identical, signature included (`tests/test_gemini_signatures.py`);
+keep it in your own loop too (`tool_call.model_dump()`, not a dict rebuilt
+from id/name/arguments). The endpoint also rejects `seed`.
 
 ## Setting the budget: allocation guidance
 

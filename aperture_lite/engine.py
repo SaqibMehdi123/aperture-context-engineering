@@ -668,6 +668,17 @@ def _droppable(window: Window, protect_ids: set[str] | None) -> list[Span]:
     ]
 
 
+# v0.12.1 progress note: what the agent already did, once those turns left
+PROGRESS_HEAD = ("[earlier steps - their tool outputs left the context and are archived "
+                 "(archive_search restores them)] ")
+
+# the most an elided span keeps: op_elide's default head + tail + salient error
+# lines. keep_recent spares a span for elision only when it is at least 1.5x
+# this size (eliding then saves a third or more), and counts it at this size.
+_ELIDE_HEAD_TOKENS, _ELIDE_TAIL_TOKENS, _ELIDE_ERROR_TOKENS = 150, 100, 80
+_ELIDED_MAX_TOKENS = _ELIDE_HEAD_TOKENS + _ELIDE_TAIL_TOKENS + _ELIDE_ERROR_TOKENS
+
+
 def op_keep_recent(
     window: Window,
     keep_n: int = 6,
@@ -722,12 +733,30 @@ def op_keep_recent(
     else:
         max_tail_tokens = int(window.token_budget * tail_share)
     sheddable = [s for s in tail if s.span_id not in drop_ids and s.span_id not in protect]
-    total = sum(s.tokens for s in sheddable)
+
+    def spared(s: Span) -> bool:  # left for elide: shrink, don't destroy (raw payloads can't elide)
+        return (spare_oversized > 0 and 2 * s.tokens > max(2 * spare_oversized, 3 * _ELIDED_MAX_TOKENS)
+                and not s.meta.get("raw_msg"))
+
+    # v0.12.1, found with a real model (Gemini, budget 1500, 700-token log
+    # batches): the newest tool result vanished every step and the agent
+    # re-read the same two batches until the step limit. The cap shed small
+    # spans to pay for a spared span's FULL size - including its own ~10-token
+    # call - and pair closure then dropped the spared result with it. Now a
+    # span is spared only when eliding saves a third or more, it is counted at its
+    # elided size, and the call it answers is never shed. (Sparing spans just
+    # over the elide threshold, as before, put 6 of 30 live_bench tasks over
+    # budget once they were no longer dropped: eliding them saved little or,
+    # in Urdu and Arabic, nothing.)
+    spared_answers = {Curator._answer_id(s) for s in sheddable if spared(s)} - {None}
+    total = sum(min(s.tokens, _ELIDED_MAX_TOKENS) if spared(s) else s.tokens for s in sheddable)
     for s in sheddable:  # oldest first: shed bulky old evidence first
         if total <= max_tail_tokens:
             break
-        if spare_oversized > 0 and s.tokens > spare_oversized and not s.meta.get("raw_msg"):
-            continue  # leave for elide: shrink, don't destroy (raw payloads can't elide)
+        if spared(s):
+            continue
+        if spared_answers and spared_answers & set(Curator._call_ids(s)):
+            continue
         drop_ids.add(s.span_id)
         overflow.append(s)
         total -= s.tokens
@@ -892,11 +921,11 @@ def _cut_tail(text: str, max_tokens: int) -> int:
 def op_elide(
     window: Window,
     elide_above_frac: float = 0.2,
-    head_tokens: int = 150,
-    tail_tokens: int = 100,
+    head_tokens: int = _ELIDE_HEAD_TOKENS,
+    tail_tokens: int = _ELIDE_TAIL_TOKENS,
     protect_ids: set[str] | None = None,
     keep_error_lines: bool = True,
-    keep_error_tokens: int = 80,
+    keep_error_tokens: int = _ELIDE_ERROR_TOKENS,
 ) -> WindowDiff:
     """Replace oversized droppable spans with head+tail excerpts.
 
@@ -1233,6 +1262,7 @@ class Curator:
         taint_all_tool_output: bool = False,
         keep_native_pairs: int = 4,
         fact_pin_budget: int | None = 16,
+        progress_note: bool = True,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1276,6 +1306,14 @@ class Curator:
         # (FIFO) to ordinary droppable spans - archived on drop, recoverable
         # by re-admission. None = unbounded (the pre-0.11 behaviour).
         self.fact_pin_budget = fact_pin_budget
+        # v0.12.1: when OpenAI-style tool-call pairs leave the window, one
+        # pinned note after the task lists those calls (name + arguments,
+        # capped at ~8% of the budget), so an agent can see what it already
+        # did instead of starting over. Found with a real model: without
+        # it, a sequential reader re-read batch 0 after every compaction.
+        self.progress_note = progress_note
+        self._progress: list[str] = []
+        self._progress_id: str | None = None
         # v0.9 spotlighting: delimit EVERY tool output as untrusted data, not
         # only outputs matching the injection signatures.
         self.taint_all_tool_output = taint_all_tool_output
@@ -1619,6 +1657,7 @@ class Curator:
                     ]
                 else:
                     self.window.spans = [s for s in self.window.spans if s.span_id != d.span_id]
+                    self._progress.extend(self._call_labels(span))
                 dropped_all.append(
                     {
                         "span_id": d.span_id,
@@ -1656,6 +1695,8 @@ class Curator:
 
         if compaction_due:
             dropped_all.extend(self._shed_native_pairs(low_water, protect_ids))
+        if self.progress_note and self._progress:
+            self._upsert_progress()
 
         # optional lossy summarization when lossless operators were not enough
         summarized_all = self._maybe_summarize()
@@ -1801,6 +1842,68 @@ class Curator:
         except (ValueError, TypeError, AttributeError):
             return []
         return [c["id"] for c in calls if isinstance(c, dict) and c.get("id")]
+
+    @staticmethod
+    def _call_labels(span: Span) -> list[str]:
+        """`name(arguments)` for each OpenAI tool call an assistant span carries."""
+        extra = span.meta.get("msg_extra")
+        if not extra or span.span_class != SPAN_ASSISTANT:
+            return []
+        try:
+            calls = json.loads(extra).get("tool_calls") or []
+        except (ValueError, TypeError, AttributeError):
+            return []
+        out = []
+        for c in calls:
+            fn = c.get("function") if isinstance(c, dict) else None
+            if not isinstance(fn, dict) or not fn.get("name"):
+                continue
+            raw = fn.get("arguments") or ""
+            try:
+                parsed = json.loads(raw) if isinstance(raw, str) else raw
+            except (ValueError, TypeError):
+                parsed = raw
+            if isinstance(parsed, dict):
+                args = ", ".join(f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in parsed.items())
+            else:
+                args = str(parsed)
+            out.append(f"{fn['name']}({args[:80]})")
+        return out
+
+    def _upsert_progress(self) -> None:
+        """Write the progress note: newest calls first fill ~8% of the budget,
+        older ones are counted. One pinned span right after the task; updated
+        in place, so the cache-stable head (system + task) is untouched."""
+        old = self.window.find(self._progress_id) if self._progress_id else None
+        # ~8% of the budget, and never more than the room the window has left
+        # (the note is written after the cut, so it must fit what remains)
+        room = self.token_budget - (self.window.total_tokens() - (old.tokens if old else 0))
+        cap = min(max(40, int(self.token_budget * 0.08)), room - estimate_tokens(PROGRESS_HEAD) - 8)
+        items: list[str] = []
+        used = 0
+        for label in reversed(self._progress):
+            t = estimate_tokens(label) + 1
+            if used + t > cap:
+                break
+            items.append(label)
+            used += t
+        items.reverse()
+        older = len(self._progress) - len(items)
+        text = (PROGRESS_HEAD + (f"(+{older} earlier) " if older else "") + "; ".join(items))
+        if old is not None:
+            if old.content != text:
+                new = replace(old, content=text)
+                self.window.spans = [new if s.span_id == old.span_id else s for s in self.window.spans]
+            return
+        span = self._add(text, SPAN_SUMMARY, count_full=False, meta={"progress": "true"})
+        self.window.spans.pop()
+        span = replace(span, pinned=True)
+        self._progress_id = span.span_id
+        at = next((i + 1 for i, s in enumerate(self.window.spans) if s.span_id == self._first_user_id), None)
+        if at is None:
+            at = next((i for i, s in enumerate(self.window.spans) if not (s.cache_head or s.span_class == SPAN_SYSTEM)),
+                      len(self.window.spans))
+        self.window.spans.insert(at, span)
 
     @staticmethod
     def _answer_id(span: Span) -> str | None:
@@ -2310,6 +2413,7 @@ class Curator:
             "taint_all_tool_output": self.taint_all_tool_output,
             "keep_native_pairs": self.keep_native_pairs,
             "fact_pin_budget": self.fact_pin_budget,
+            "progress_note": self.progress_note,
             "auto_readmit": self.auto_readmit,
             "readmit_top_k": self.readmit_top_k,
             "session_id": self.session_id,
@@ -2350,6 +2454,8 @@ class Curator:
                 "turn_digests": sorted(self._turn_hashes),
                 "cost_log": list(self._cost_log),
                 "prev_span_ids": [list(p) for p in (self._prev_span_ids or [])],
+                "progress": list(self._progress),
+                "progress_id": self._progress_id,
                 "probes": [
                     {"name": p.name, "needle": p.needle, "span_class": p.span_class}
                     for p in self.probes._probes  # noqa: SLF001
@@ -2392,6 +2498,8 @@ class Curator:
         ap.stats.update(c["stats"])
         ap._turn_hashes = set(c.get("turn_digests", []))
         ap._cost_log = list(c.get("cost_log", []))
+        ap._progress = list(c.get("progress", []))
+        ap._progress_id = c.get("progress_id")
         for p in c.get("probes", []):
             ap.probes.register(name=p["name"], needle=p["needle"], span_class=p.get("span_class"))
         prev = c.get("prev_span_ids")

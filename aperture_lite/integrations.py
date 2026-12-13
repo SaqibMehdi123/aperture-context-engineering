@@ -198,6 +198,41 @@ def _lc_to_dict(message: Any) -> dict[str, Any]:
     return out
 
 
+def _msg_key(d: dict[str, Any]) -> str:
+    return json.dumps(d, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _restore_messages(curated: list[dict[str, Any]], originals: list[Any],
+                      dicts: list[dict[str, Any]], convert: Callable[[dict[str, Any]], Any]) -> list[Any]:
+    """Curated OpenAI-style dicts -> the caller's own message objects.
+
+    A message curation left unchanged is returned as the original object, so
+    everything the dict form does not carry survives: `additional_kwargs`
+    (where langchain-google-genai keeps Gemini 3 thought signatures, which the
+    API requires back on every tool call), `response_metadata`, message ids.
+    A changed assistant message keeps the original's provider fields, found by
+    its tool-call ids; anything else curation produced is converted."""
+    by_key: dict[str, list[int]] = {}
+    by_call: dict[Any, int] = {}
+    for k, d in enumerate(dicts):
+        by_key.setdefault(_msg_key(d), []).append(k)
+        for c in d.get("tool_calls") or []:
+            by_call.setdefault(c.get("id"), k)
+    out: list[Any] = []
+    for c in curated:
+        hits = by_key.get(_msg_key(c))
+        if hits and hasattr(originals[hits[0]], "model_copy"):   # a LangChain message object
+            out.append(originals[hits.pop(0)])
+            continue
+        new = convert(c)
+        src = next((by_call[t.get("id")] for t in c.get("tool_calls") or [] if t.get("id") in by_call), None)
+        if src is not None and hasattr(originals[src], "model_copy"):
+            content = new.get("content") if isinstance(new, dict) else getattr(new, "content", "")
+            new = originals[src].model_copy(update={"content": content if content is not None else ""})
+        out.append(new)
+    return out
+
+
 def _thread_id(config: Any) -> str:
     """LangGraph RunnableConfig -> thread_id, without importing langgraph."""
     if not config:
@@ -226,8 +261,10 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Call
     One incremental `MessageCurator` per `thread_id` (`hook.curator_for(tid)`);
     `options` are MessageCurator/Curator arguments. Tool calls and tool
     results keep their ids, so pairs stay valid. No langgraph/langchain
-    import: messages are duck-typed and returned as OpenAI-style dicts,
-    which LangChain chat models accept."""
+    import for duck-typed input, returned as OpenAI-style dicts. LangChain
+    message objects come back as LangChain objects, the ones curation left
+    unchanged exactly as they came, so provider fields such as Gemini thought
+    signatures survive."""
     curators: dict[str, MessageCurator] = {}
 
     def curator_for(thread_id: str = "default") -> MessageCurator:
@@ -244,7 +281,14 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Call
             return {"llm_input_messages": msgs}
         curated, report = curator_for(_thread_id(config)).curate(msgs)
         hook.last_report = report  # type: ignore[attr-defined]
-        return {"llm_input_messages": curated}
+        originals = list(messages)
+        if not any(hasattr(m, "model_copy") for m in originals):
+            return {"llm_input_messages": curated}
+        # LangChain objects in: LangChain objects out (a mix fails LangGraph's
+        # tool-pairing check, which only recognises ToolMessage objects)
+        from langchain_core.messages import convert_to_messages
+        return {"llm_input_messages": _restore_messages(curated, originals, msgs,
+                                                        lambda d: convert_to_messages([d])[0])}
 
     hook.last_report = None  # type: ignore[attr-defined]
     hook.curator_for = curator_for  # type: ignore[attr-defined]
@@ -308,7 +352,8 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
             return self.threads[thread_id]
 
         def _curate(self, request: Any) -> Any:
-            msgs = [_lc_to_dict(m) for m in (request.messages or [])]
+            originals = list(request.messages or [])
+            msgs = [_lc_to_dict(m) for m in originals]
             if not msgs:
                 return request
             sys_text = request.system_prompt or ""
@@ -318,7 +363,9 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
             if head and curated and curated[0].get("role") == "system" \
                     and _sys_text(curated[0].get("content")) == sys_text:
                 curated = curated[1:]        # request.system_message is sent as-is
-            return request.override(messages=convert_to_messages(curated))
+            restored = _restore_messages(curated, originals, msgs,
+                                         lambda d: convert_to_messages([d])[0])
+            return request.override(messages=restored)
 
         def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
             return handler(self._curate(request))

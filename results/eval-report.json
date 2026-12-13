@@ -643,10 +643,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 29320,
+      "input_tokens": 27994,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -657,7 +657,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3951,
+      "savings_frac": 0.4224,
       "success_rate": 1.0
     },
     {
@@ -683,10 +683,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 305,
+      "dropped_spans": 344,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 136560,
+      "input_tokens": 121956,
       "model": "realistic",
       "n": 5,
       "re_admissions": 0,
@@ -697,16 +697,16 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6816,
+      "savings_frac": 0.7156,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 61620,
+      "input_tokens": 36340,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -717,16 +717,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.3004,
+      "savings_frac": 0.5874,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 56266,
+      "input_tokens": 35145,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -737,19 +737,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.3086,
+      "savings_frac": 0.5681,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 60697,
+      "input_tokens": 36952,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "7063",
         "2139",
@@ -757,19 +757,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.2089,
+      "savings_frac": 0.5184,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 61637,
+      "input_tokens": 37796,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 8,
+      "re_admissions": 10,
       "replies": [
         "5583",
         "9925",
@@ -777,19 +777,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.205,
+      "savings_frac": 0.5125,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 60589,
+      "input_tokens": 36898,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "9205",
         "4405",
@@ -797,7 +797,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.2023,
+      "savings_frac": 0.5142,
       "success_rate": 1.0
     },
     {
@@ -843,10 +843,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 29320,
+      "input_tokens": 27994,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -857,7 +857,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3951,
+      "savings_frac": 0.4224,
       "success_rate": 1.0
     },
     {
@@ -883,10 +883,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 305,
+      "dropped_spans": 344,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 136560,
+      "input_tokens": 121956,
       "model": "realistic",
       "n": 5,
       "re_admissions": 0,
@@ -897,16 +897,16 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6816,
+      "savings_frac": 0.7156,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 61620,
+      "input_tokens": 36340,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -917,16 +917,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.3004,
+      "savings_frac": 0.5874,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 56266,
+      "input_tokens": 35145,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -937,19 +937,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.3086,
+      "savings_frac": 0.5681,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 60697,
+      "input_tokens": 36952,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "7063",
         "2139",
@@ -957,19 +957,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.2089,
+      "savings_frac": 0.5184,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 61637,
+      "input_tokens": 37796,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 8,
+      "re_admissions": 10,
       "replies": [
         "5583",
         "9925",
@@ -977,19 +977,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.205,
+      "savings_frac": 0.5125,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 60589,
+      "input_tokens": 36898,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "9205",
         "4405",
@@ -997,7 +997,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.2023,
+      "savings_frac": 0.5142,
       "success_rate": 1.0
     },
     {
@@ -1643,10 +1643,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 29475,
+      "input_tokens": 28159,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1657,7 +1657,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3944,
+      "savings_frac": 0.4215,
       "success_rate": 1.0
     },
     {
@@ -1683,10 +1683,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 305,
+      "dropped_spans": 344,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 136560,
+      "input_tokens": 121956,
       "model": "honest",
       "n": 5,
       "re_admissions": 0,
@@ -1697,16 +1697,16 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6816,
+      "savings_frac": 0.7156,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 61248,
+      "input_tokens": 35498,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1717,16 +1717,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.3073,
+      "savings_frac": 0.5985,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 56361,
+      "input_tokens": 35315,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1737,19 +1737,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.3101,
+      "savings_frac": 0.5677,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 77074,
-      "input_tokens": 60801,
+      "input_tokens": 37136,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "7063",
         "2139",
@@ -1757,19 +1757,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.2111,
+      "savings_frac": 0.5182,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77920,
-      "input_tokens": 61762,
+      "input_tokens": 38001,
       "model": "honest",
       "n": 5,
-      "re_admissions": 8,
+      "re_admissions": 10,
       "replies": [
         "5583",
         "9925",
@@ -1777,19 +1777,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.2074,
+      "savings_frac": 0.5123,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 76315,
-      "input_tokens": 60700,
+      "input_tokens": 37089,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "9205",
         "4405",
@@ -1797,7 +1797,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.2046,
+      "savings_frac": 0.514,
       "success_rate": 1.0
     },
     {
@@ -1843,10 +1843,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 155,
+      "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 29475,
+      "input_tokens": 28159,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1857,7 +1857,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3944,
+      "savings_frac": 0.4215,
       "success_rate": 1.0
     },
     {
@@ -1883,10 +1883,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 305,
+      "dropped_spans": 344,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 136560,
+      "input_tokens": 121956,
       "model": "honest",
       "n": 5,
       "re_admissions": 0,
@@ -1897,16 +1897,16 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.6816,
+      "savings_frac": 0.7156,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 145,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 61248,
+      "input_tokens": 35498,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1917,16 +1917,16 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.3073,
+      "savings_frac": 0.5985,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 56361,
+      "input_tokens": 35315,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1937,19 +1937,19 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.3101,
+      "savings_frac": 0.5677,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 77074,
-      "input_tokens": 60801,
+      "input_tokens": 37136,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "7063",
         "2139",
@@ -1957,19 +1957,19 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.2111,
+      "savings_frac": 0.5182,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77920,
-      "input_tokens": 61762,
+      "input_tokens": 38001,
       "model": "honest",
       "n": 5,
-      "re_admissions": 8,
+      "re_admissions": 10,
       "replies": [
         "5583",
         "9925",
@@ -1977,19 +1977,19 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.2074,
+      "savings_frac": 0.5123,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 150,
+      "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 76315,
-      "input_tokens": 60700,
+      "input_tokens": 37089,
       "model": "honest",
       "n": 5,
-      "re_admissions": 9,
+      "re_admissions": 10,
       "replies": [
         "9205",
         "4405",
@@ -1997,7 +1997,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.2046,
+      "savings_frac": 0.514,
       "success_rate": 1.0
     }
   ],
@@ -2041,16 +2041,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 347219.8,
-        "cost_uncached": 639311.0,
-        "delta_vs_full_cached_pct": 34.6,
+        "cost_cached_anthropic_5min": 207947.6,
+        "cost_uncached": 507403.0,
+        "delta_vs_full_cached_pct": -19.39,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 346099.5,
-        "cost_uncached": 635848.0,
-        "delta_vs_full_cached_pct": 34.17,
+        "cost_cached_anthropic_5min": 206827.4,
+        "cost_uncached": 503940.0,
+        "delta_vs_full_cached_pct": -19.82,
         "model": "realistic"
       },
       {
@@ -2076,16 +2076,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 346590.8,
-        "cost_uncached": 639657.0,
-        "delta_vs_full_cached_pct": 34.23,
+        "cost_cached_anthropic_5min": 207474.5,
+        "cost_uncached": 507628.0,
+        "delta_vs_full_cached_pct": -19.65,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 345434.3,
-        "cost_uncached": 636119.0,
-        "delta_vs_full_cached_pct": 33.78,
+        "cost_cached_anthropic_5min": 206318.0,
+        "cost_uncached": 504090.0,
+        "delta_vs_full_cached_pct": -20.09,
         "model": "honest"
       }
     ],
@@ -2127,7 +2127,7 @@
           "ok": true
         },
         {
-          "detail": "contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 54%)",
+          "detail": "contents/parts shape preserved: role model (never assistant), function pair verbatim (budget 1100, savings 72%)",
           "name": "gemini_round_trip",
           "ok": true
         },
@@ -2162,7 +2162,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 13x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 17x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

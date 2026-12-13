@@ -11,6 +11,9 @@ pytest.importorskip("langchain.agents")  # optional dependency: skip the module 
 from aperture_lite import aperture_middleware  # noqa: E402
 
 
+SIG_KEY = "__gemini_function_call_thought_signatures__"
+
+
 def _scripted_agent(mw, n_reads=30):
     from langchain.agents import create_agent
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -37,8 +40,10 @@ def _scripted_agent(mw, n_reads=30):
             reads = steps.get(task, 0)
             if task not in answered and reads < n_reads:
                 steps[task] = reads + 1
-                msg = AIMessage("", tool_calls=[{"name": "read_log", "args": {"batch": reads},
-                                                 "id": f"c{len(seen)}"}])
+                cid = f"c{len(seen)}"
+                # the field langchain-google-genai uses for Gemini 3 thought signatures
+                msg = AIMessage("", tool_calls=[{"name": "read_log", "args": {"batch": reads}, "id": cid}],
+                                additional_kwargs={SIG_KEY: {cid: f"sig-{cid}"}})
             else:
                 answered.add(task)
                 text = json.dumps([m.content for m in messages], default=str)
@@ -71,14 +76,18 @@ def test_create_agent_middleware_end_to_end():
           f"savings last call {mw.last_report.savings_frac:.2f}")
     assert out["messages"][-1].content == "KX-29"        # evidence reached the model
     assert history == 64                                 # agent state untouched
-    assert most_seen <= 22                               # the model's view stayed bounded
+    assert most_seen <= 23                               # bounded (+1 since v0.12.1: the progress note)
     for m in seen:
         assert m[0].type == "system" and m[0].content == "You are an ops agent. Use read_log."
         assert "never restart" in json.dumps([x.content for x in m], default=str)
         assert sum(1 for x in m if x.type == "system") == 1   # system sent once, unchanged
     assert set(mw.threads) == {"ops-1"}                  # thread id reached the middleware
     assert mw.curator_for("ops-1").replays == 1          # incremental: no rebuild per call
-    assert mw.last_report.savings_frac >= 0.9
+    # v0.12.1: 0.92 -> 0.80 on this call (it lands at a different point of
+    # the 72%/35% compaction cycle; the note itself is ~130 tokens)
+    assert mw.last_report.savings_frac >= 0.75
+    note = [x for x in seen[-1] if str(x.content).startswith("[earlier steps")]
+    assert len(note) == 1 and "read_log(batch=0)" in str(note[0].content)
 
 
 def test_create_agent_middleware_keeps_threads_apart():
@@ -105,3 +114,18 @@ def test_create_agent_middleware_tool_pairs_valid_for_strict_apis():
     for m in seen:
         report = validate_messages([_lc_to_dict(x) for x in m])
         assert report["errors"] == [], report["errors"]
+
+
+def test_create_agent_middleware_keeps_provider_fields():
+    """Gemini 3 needs each tool call's thought signature back; langchain-google-genai
+    keeps it in AIMessage.additional_kwargs. Curation must not strip it (v0.12.0
+    rebuilt messages from their dict form and lost it)."""
+    mw = aperture_middleware(token_budget=1500)
+    agent, seen = _scripted_agent(mw, n_reads=12)
+    agent.invoke({"messages": [("user", "RULE: never restart prod-db. Read 12 batches.")]},
+                 {"configurable": {"thread_id": "t"}, "recursion_limit": 100})
+    assert any(len(m) < 2 + 2 * 12 for m in seen[-3:])        # curation did drop messages
+    calls = [x for m in seen for x in m if x.type == "ai" and x.tool_calls]
+    assert calls
+    for x in calls:
+        assert x.additional_kwargs.get(SIG_KEY) == {x.tool_calls[0]["id"]: f"sig-{x.tool_calls[0]['id']}"}
