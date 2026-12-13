@@ -123,6 +123,11 @@ def _message_for(span) -> dict[str, Any]:
         if span.meta.get("injection_guard"):
             head += "\n" + INJECTION_MARKER
         return {"role": "user", "content": f"{head}\n{span.content}"}
+    if span.meta.get("progress") == "true":
+        # v0.12.1: the agent's own earlier calls, in the user slot like the
+        # other notes the context manager writes (a mid-list system message
+        # would rewrite Anthropic's system= and break its prompt cache)
+        return {"role": "user", "content": span.content}
     if span.span_class == SPAN_SUMMARY and span.meta.get("summarized") == "true":
         head = SUMMARY_ENVELOPE
         if span.meta.get("injection_guard"):
