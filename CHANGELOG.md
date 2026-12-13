@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Added tight-budget Cohere v2 tool-call tests preserving tool plans, document blocks and call/result pairing during compaction.
+- The Cohere and Mistral shape checks now require an added note to carry
+  Aperture's bracketed marker, so a flattened user turn no longer passes.
 
 ## 0.13.1 - re-admitted evidence fits the budget
 

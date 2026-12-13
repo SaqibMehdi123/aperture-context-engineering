@@ -52,8 +52,12 @@ def test_cohere_v2_tool_calls_survive_compaction(cohere_messages):
     sent, answered = [], []
     original_calls = [call for message in original for call in message.get("tool_calls", [])]
     for message in out:
+        # an added note carries Aperture's bracketed marker; a flattened
+        # original user turn would not
         assert message in original or (
-            message["role"] == "user" and isinstance(message["content"], str)
+            message["role"] == "user"
+            and isinstance(message["content"], str)
+            and message["content"].startswith("[")
         ), message
         if message.get("tool_calls"):
             assert message["tool_plan"]
