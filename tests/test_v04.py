@@ -144,7 +144,13 @@ def test_bulky_pending_question_is_never_silently_dropped():
     q = "Here is my huge log output:\n" + "payload " * 300 + "\nWhat errors are in it?"
     ap.ingest(q, role="user")
     rep = ap.prepare()
-    assert any(s.content == q for s in ap.window.spans), "the question itself must survive"
+    # v0.13.1: the window keeps a head+tail excerpt that ends with the actual
+    # question, and the full turn is archived. (Before, a second full copy of
+    # the turn was re-admitted, ignoring the budget.)
+    assert any(s.content.endswith("What errors are in it?") for s in ap.window.spans), \
+        "the question itself must survive"
+    hits = ap.archive.search_scored("q", "huge log output errors payload")
+    assert any(h.content == q for _, h in hits), "the full turn must stay recoverable"
     assert rep.over_budget, "an unsatisfiable window must be flagged, not hidden"
 
 

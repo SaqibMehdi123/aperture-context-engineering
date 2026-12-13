@@ -24,7 +24,7 @@ Every knob below is a `Curator` argument. `MessageCurator` and
 | `keep_error_lines` | True | elision keeps error/failure/exception/timeout lines from the elided middle |
 | `dedupe_at` | 0.2 | redundancy score that enables near-duplicate collapse (spans with differing values never collapse; tool-call stubs never collapse) |
 | `pin_first_user` | True | pin the first user turn (the task statement) |
-| `first_user_cap` | 512 | token cap for that pin; longer statements pin a head excerpt, full text archived |
+| `first_user_cap` | 512 | token cap for that pin; longer statements pin a head+tail excerpt (tail up to 120 tokens, where the question usually is), full text archived |
 | `goal_anchor` | False | recite the task beside the system prompt (Manus-style recitation) |
 | `sniff` | False (Curator) / on (adapters) | pin constraint-like USER text (never tool/assistant text), capped by `sniff_cap` |
 | `taint_all_tool_output` | False | delimit EVERY tool output as untrusted data (spotlighting); recommended for any agent that reads external content |

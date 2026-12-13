@@ -918,6 +918,96 @@ def _cut_tail(text: str, max_tokens: int) -> int:
     return lo
 
 
+# v0.13.1: re-admission must fit the room left in the budget. An archived
+# span larger than that room comes back as an excerpt built around the
+# references the question matched, never whole.
+_EXCERPT_LONG_SEGMENT = 400  # chars; longer lines are split further
+_EXCERPT_GAP = "[...]"
+READMIT_MIN_TOKENS = 24  # below this, an excerpt is not worth sending
+
+
+def _excerpt_segments(text: str) -> list[str]:
+    """Split text into excerptable segments: lines, then long lines at
+    JSON record boundaries, then sentence ends, then fixed windows."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        if len(line) <= _EXCERPT_LONG_SEGMENT:
+            out.append(line)
+            continue
+        parts = re.split(r"(?<=[}\]])\s*,\s*(?=[{\[])", line)
+        if len(parts) == 1:
+            parts = re.split(r"(?<=[.!?\u3002\uff1b;])\s+", line)
+        for part in parts:
+            while len(part) > _EXCERPT_LONG_SEGMENT * 2:
+                out.append(part[:_EXCERPT_LONG_SEGMENT])
+                part = part[_EXCERPT_LONG_SEGMENT:]
+            out.append(part)
+    return out
+
+
+def readmit_excerpt(text: str, terms: set[str], max_tokens: int, note: str = "") -> str | None:
+    """Excerpt of `text` within `max_tokens` (the trailer `note` included).
+
+    Keeps, in original order, the segments that contain the most `terms`
+    (case-insensitive), then the first segment for context, marking every
+    gap with "[...]". With no matching segment it keeps the head. A single
+    matching segment that is too long is cut around its first match.
+    Returns None when not even a minimal excerpt fits."""
+    budget = max_tokens - (estimate_tokens(note) + 1 if note else 0)
+    if budget < READMIT_MIN_TOKENS:
+        return None
+    segs = _excerpt_segments(text)
+    low = [s.lower() for s in segs]
+    needles = sorted({t.lower() for t in terms if t and t.strip()})
+    hits = [
+        (sum(1 for n in needles if n in low[i]), i) for i in range(len(segs))
+    ]
+    ranked = [i for c, i in sorted(hits, key=lambda x: (-x[0], x[1])) if c > 0]
+    gap = estimate_tokens(_EXCERPT_GAP) + 1
+    chosen: set[int] = set()
+    used = 0
+
+    def cost(i: int) -> int:
+        return estimate_tokens(segs[i]) + gap
+
+    neighbours = [j for i in ranked for j in (i + 1, i - 1) if 0 <= j < len(segs)]
+    for i in ranked + [0] + neighbours:
+        if i in chosen:
+            continue
+        if used + cost(i) <= budget:
+            chosen.add(i)
+            used += cost(i)
+    if not chosen and ranked:
+        # the best segment alone is too long: cut a window around its match
+        seg = segs[ranked[0]]
+        pos = min(
+            (low[ranked[0]].find(n) for n in needles if n in low[ranked[0]]),
+            default=0,
+        )
+        room = budget - gap
+        start = _cut_tail(seg[:pos], room // 3)
+        end = pos + _cut_head(seg[pos:], room - estimate_tokens(seg[start:pos]))
+        body = (_EXCERPT_GAP + " " if start > 0 else "") + seg[start:end]
+        if end < len(seg):
+            body += " " + _EXCERPT_GAP
+    elif not chosen:
+        body = text[: _cut_head(text, budget - gap)] + " " + _EXCERPT_GAP
+    else:
+        pieces: list[str] = []
+        prev = -1
+        for i in sorted(chosen):
+            if i != prev + 1:
+                pieces.append(_EXCERPT_GAP)
+            pieces.append(segs[i])
+            prev = i
+        if prev != len(segs) - 1:
+            pieces.append(_EXCERPT_GAP)
+        body = "\n".join(pieces)
+    if not body.strip(_EXCERPT_GAP + " \n"):
+        return None
+    return f"{body}\n{note}" if note else body
+
+
 def op_elide(
     window: Window,
     elide_above_frac: float = 0.2,
@@ -1454,7 +1544,11 @@ class Curator:
                 pin = True
                 span_meta["first_user"] = "true"
                 if estimate_tokens(text) > self.first_user_cap:
-                    cut = _cut_head(text, self.first_user_cap)
+                    # v0.13.1: keep the tail too - the question usually
+                    # ends the turn, and a head-only excerpt cut it off
+                    tail_cap = min(self.first_user_cap // 4, 120)
+                    cut = _cut_head(text, self.first_user_cap - tail_cap)
+                    tail_start = max(cut, _cut_tail(text, tail_cap))
                     full = Span(
                         span_id="first-user-full",
                         span_class=SPAN_CONVERSATION,
@@ -1470,7 +1564,8 @@ class Curator:
                     text = (
                         text[:cut]
                         + "\n[... first user turn truncated for pinning; full text archived "
-                        "and searchable ...]"
+                        "and searchable ...]\n"
+                        + text[tail_start:]
                     )
                     span_meta["first_user_truncated"] = "true"
             elif self.sniff and looks_like_constraint(text) and estimate_tokens(text) <= self.sniff_cap:
@@ -2209,9 +2304,50 @@ class Curator:
         candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
         ingested: list[dict[str, Any]] = []
         sticky_until = self.window.step + self.sticky_steps
+        # v0.13.1: re-admitted evidence must fit the room the budget has
+        # left (its provenance envelope included); a span larger than that
+        # comes back as an excerpt around the matched references.
+        room = self.token_budget - self.window.total_tokens()
+        match_terms = refs | missing | (missing_words or set())
         for _, _, _, _, h, overlap in candidates[: self.readmit_top_k]:
             cls = h.span_class if h.span_class != SPAN_SYSTEM else SPAN_TOOL_RESULT
-            span = self._add(h.content, cls, count_full=False)  # already in the counterfactual
+            envelope = READMIT_ENVELOPE.format(cls=cls, step=h.dropped_at_step)
+            if cls == SPAN_TOOL_RESULT and (
+                self.taint_all_tool_output or _looks_like_injection(h.content)
+            ):
+                envelope += "\n" + INJECTION_MARKER
+            avail = room - estimate_tokens(envelope) - 1
+            content = h.content
+            excerpted = False
+            if estimate_tokens(content) > avail:
+                terms = {t for t in match_terms if t.lower() in h.content.lower()}
+                content = readmit_excerpt(
+                    h.content, terms, avail,
+                    note=f"[excerpt of an archived {estimate_tokens(h.content)}-token "
+                         "span; archive_search restores the full text]",
+                )
+                if content is None:
+                    self.ledger.record(
+                        {
+                            "event": "readmit_skipped",
+                            "session": self.session_id,
+                            "step": self._step,
+                            "span_id": h.span_id,
+                            "room_tokens": max(0, room),
+                            "note": "no room left in the budget for even an excerpt",
+                        }
+                    )
+                    continue
+                excerpted = True
+                if any(
+                    s.meta.get("readmit_of") == h.span_id and s.content == content
+                    for s in self.window.spans
+                ):
+                    continue  # this excerpt is already in the window
+            span = self._add(  # already in the counterfactual
+                content, cls, count_full=False,
+                extra_tokens=estimate_tokens(envelope) + 1,  # the envelope is sent too
+            )
             # v0.9: MERGE meta - replacing it wholesale silently stripped the
             # injection_guard taint _add had just set on tool evidence.
             span = replace(
@@ -2222,10 +2358,13 @@ class Curator:
                     "archived_reason": h.reason,
                     "dropped_at_step": str(h.dropped_at_step),
                     "sticky_until": str(sticky_until),
+                    "readmit_of": h.span_id,
+                    **({"excerpt": "true"} if excerpted else {}),
                 },
             )
             self.window.spans.pop()
             self.window.spans.insert(self._readmit_insert_index(), span)
+            room -= span.tokens
             ingested.append(
                 {
                     "span_id": span.span_id,
@@ -2233,6 +2372,8 @@ class Curator:
                     "missing_reference": sorted(overlap)[0] if overlap else "(strong match)",
                     "archived_reason": h.reason,
                     "dropped_at_step": h.dropped_at_step,
+                    "excerpt": excerpted,
+                    "tokens": span.tokens,
                 }
             )
         return ingested
