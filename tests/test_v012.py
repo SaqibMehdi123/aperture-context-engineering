@@ -76,14 +76,18 @@ def test_create_agent_middleware_end_to_end():
           f"savings last call {mw.last_report.savings_frac:.2f}")
     assert out["messages"][-1].content == "KX-29"        # evidence reached the model
     assert history == 64                                 # agent state untouched
-    assert most_seen <= 22                               # the model's view stayed bounded
+    assert most_seen <= 23                               # bounded (+1 since v0.12.1: the progress note)
     for m in seen:
         assert m[0].type == "system" and m[0].content == "You are an ops agent. Use read_log."
         assert "never restart" in json.dumps([x.content for x in m], default=str)
         assert sum(1 for x in m if x.type == "system") == 1   # system sent once, unchanged
     assert set(mw.threads) == {"ops-1"}                  # thread id reached the middleware
     assert mw.curator_for("ops-1").replays == 1          # incremental: no rebuild per call
-    assert mw.last_report.savings_frac >= 0.9
+    # v0.12.1: 0.92 -> 0.80 on this call (it lands at a different point of
+    # the 72%/35% compaction cycle; the note itself is ~130 tokens)
+    assert mw.last_report.savings_frac >= 0.75
+    note = [x for x in seen[-1] if str(x.content).startswith("[earlier steps")]
+    assert len(note) == 1 and "read_log(batch=0)" in str(note[0].content)
 
 
 def test_create_agent_middleware_keeps_threads_apart():
