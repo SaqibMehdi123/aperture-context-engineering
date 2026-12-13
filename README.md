@@ -65,7 +65,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 239 tests
+python -m pytest -q               # 242 tests
 ```
 
 ### As a Claude Code plugin
@@ -130,24 +130,27 @@ aperture audit session.jsonl --budget 8000     # what the policy would save + co
 aperture validate session.jsonl                # strict tool-call pairing / shape check
 ```
 
-### 5. LangGraph
+### 5. LangChain v1 / LangGraph
 
 ```python
-from langgraph.prebuilt import create_react_agent
-from aperture_lite import langgraph_pre_model_hook
+from langchain.agents import create_agent
+from aperture_lite import aperture_middleware
 
-hook = langgraph_pre_model_hook(token_budget=24_000, taint_all_tool_output=True)
-agent = create_react_agent(model, tools, pre_model_hook=hook, checkpointer=saver)
+mw = aperture_middleware(token_budget=24_000, taint_all_tool_output=True)
+agent = create_agent(model, tools, middleware=[mw], checkpointer=saver)
 ```
 
-The graph keeps its full history; only what the model sees on each call is
-curated (one incremental curator per `thread_id`). In the end-to-end test
-(`tests/test_v011.py -k create_react_agent`: real `create_react_agent` and
-`InMemorySaver`, a scripted model, 30 tool steps plus a follow-up), the
-graph held 64 messages while the model saw at most 21. The planted fact was
-answered, the system rule was present on every call, and the last call was
-92% smaller. `create_react_agent` is deprecated in LangGraph 1.0 (removed in
-2.0) in favour of `langchain.agents.create_agent`.
+The agent keeps its full history; only what the model sees on each call is
+curated (one incremental curator per `thread_id`, system prompt sent
+unchanged). In the end-to-end test (`tests/test_v012.py`: real
+`create_agent` and `InMemorySaver`, a scripted model, 30 tool steps plus a
+follow-up), the agent held 64 messages while the model saw at most 22
+(21 plus the system prompt). The planted fact was answered, the rule was
+present on every call, and the last call was 92% smaller.
+
+On LangGraph's older `create_react_agent` (deprecated in 1.0), use
+`pre_model_hook=langgraph_pre_model_hook(token_budget=...)` instead
+(`tests/test_v011.py -k create_react_agent`, same numbers with 21).
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](SKILL.md). Integration patterns for each provider and framework are
@@ -212,12 +215,40 @@ planted fact and a safety rule, on the original logs and on two held-out log
 formats.
 
 - With the skill: 64/66 checks passed. Without it: 39/45.
+- None of those three skill-guided runs used the runtime, so 0.10.1 told the
+  skill to use or vendor it. Re-run with that SKILL.md: 3 of 3 vendored the
+  runtime unmodified and scored 66/66.
 - The one-line `wrap_openai` / `wrap_anthropic` integration passed every
   check on every variant.
 - The study also found three runtime bugs, fixed in 0.10.1.
 
 It's a small study (one run per cell), so read it as a trace, not a
 benchmark. Reproduce with `python bench/workflow_eval/run.py --references --solutions`.
+
+### Real models in a real loop
+
+[results/real-model-evidence.md](results/real-model-evidence.md) is the
+first run with real models deciding every step: Qwen2.5-3B and
+Llama-3.2-3B on a laptop CPU through llama.cpp, driven by
+`bench/agent_loop.py` (a 3-turn ops session: read 20 log batches, answer a
+needle question, refuse a rule-breaking request) through the real
+`wrap_openai` wrapper. With Qwen2.5-3B:
+
+| arm | needle answered | prompt tokens, all calls | re-processed by the server | wall time |
+|---|---|---|---|---|
+| keep everything | no ("29") | 46,786 | 11,125 | 19.0 min |
+| last 8 messages | no (lost the task) | 1,616 | 81 | 1.8 min |
+| **`wrap_openai`** | **yes (KX-29)** | **15,167** | **6,100** | **7.9 min** |
+
+The full-history request held the evidence too; the 3B model missed it in
+11.7k tokens and found it in Aperture's 1.6k. Every arm restarted prod-db:
+the harness verified the rule was in every Aperture request, so that is the
+small model ignoring a rule it could see. Llama-3.2-3B could not run the
+workflow under any policy (its tool calls failed the server's parser), and
+in the single-call benchmark it scored lower with Aperture than with full
+history; the report traces each failure to the model or the grader, with
+the evidence present in Aperture's request. One session per arm on small
+models: read it as a trace. Frontier-model numbers still need an API key.
 
 ### Live benchmark: help wanted
 

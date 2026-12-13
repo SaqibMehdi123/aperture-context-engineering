@@ -10,7 +10,7 @@ the window immediately before each model call.
 - Pattern 1: OpenAI-style messages loop (the most common shape)
 - Pattern 2: stateful loop with the Curator (full observability)
 - Pattern 3: tool-calling loops with function results
-- Pattern 4: LangGraph-style state graphs
+- Pattern 4: LangChain v1 agents and LangGraph state graphs
 - Pattern 5: multi-agent / subagent handoffs
 - Pattern 6: Anthropic-native Messages API (and when to use the provider's own context editing)
 - Pattern 7: Gemini, Responses API, Bedrock Converse
@@ -166,9 +166,32 @@ mirror an assistant tool-call turn into the curator, keep the structured
 fields via the message adapter (`from_messages`) so pairing survives
 curation.
 
-## Pattern 4: LangGraph-style state graphs
+## Pattern 4: LangChain v1 agents and LangGraph state graphs
 
-With `create_react_agent`, use the ready-made `pre_model_hook`:
+With LangChain v1's `create_agent`, add the middleware:
+
+```python
+from langchain.agents import create_agent
+from aperture_lite import aperture_middleware
+
+mw = aperture_middleware(token_budget=24_000, taint_all_tool_output=True)
+agent = create_agent(model, tools, middleware=[mw], checkpointer=saver)
+agent.invoke({"messages": [...]}, {"configurable": {"thread_id": "t1"}})
+mw.last_report.savings_frac            # observability for the last call
+mw.curator_for("t1")                   # the thread's MessageCurator
+```
+
+How the middleware behaves:
+
+- It wraps the model call (`wrap_model_call` and `awrap_model_call`), so the
+  agent's stored history is never rewritten. Only the request is curated.
+- The system prompt is counted against the budget and sent unchanged.
+- It keeps one incremental `MessageCurator` per `thread_id` (read from the
+  running graph's config), capped by `max_threads` (default 1024).
+- It needs `langchain>=1.0`; `aperture_lite` still imports nothing at
+  module load.
+
+With the older `create_react_agent`, use the ready-made `pre_model_hook`:
 
 ```python
 from langgraph.prebuilt import create_react_agent

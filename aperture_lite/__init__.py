@@ -61,11 +61,16 @@ from aperture_lite.emit import (
     split_system,
     validate_messages,
 )
-from aperture_lite.integrations import langgraph_pre_model_hook, wrap_anthropic, wrap_openai
+from aperture_lite.integrations import (
+    aperture_middleware,
+    langgraph_pre_model_hook,
+    wrap_anthropic,
+    wrap_openai,
+)
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 from aperture_lite.trace import ProbeSpec, SurvivalProbes, TraceLedger
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "__version__",
@@ -111,6 +116,7 @@ __all__ = [
     "wrap_openai",
     "wrap_anthropic",
     "langgraph_pre_model_hook",
+    "aperture_middleware",
     # span classes
     "SPAN_SYSTEM",
     "SPAN_CONSTRAINT",
