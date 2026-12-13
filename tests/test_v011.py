@@ -283,10 +283,15 @@ def test_langgraph_hook_real_langchain_round_trip():
         msgs.append(lc.ToolMessage(_log(i), tool_call_id=f"c{i}"))
     hook = langgraph_pre_model_hook(token_budget=4000)
     sent = hook({"messages": msgs}, _cfg("lc"))["llm_input_messages"]
-    assert validate_messages(sent)["errors"] == []
-    back = lc.convert_to_messages(sent)                  # what the chat model receives
-    assert any(isinstance(m, lc.AIMessage) and m.tool_calls for m in back)
-    assert any(isinstance(m, lc.ToolMessage) for m in back)
+    assert len(sent) < len(msgs)
+    # LangChain objects in, LangChain objects out (v0.12.1); unchanged ones are
+    # the caller's own objects, so provider fields such as Gemini thought
+    # signatures in additional_kwargs survive
+    assert all(isinstance(m, lc.BaseMessage) for m in sent)
+    assert any(any(m is o for o in msgs) for m in sent if isinstance(m, lc.AIMessage))
+    assert validate_messages(lc.convert_to_openai_messages(sent))["errors"] == []
+    assert any(isinstance(m, lc.AIMessage) and m.tool_calls for m in sent)
+    assert any(isinstance(m, lc.ToolMessage) for m in sent)
 
 
 def test_langgraph_create_react_agent_end_to_end():
@@ -337,8 +342,12 @@ def test_langgraph_create_react_agent_end_to_end():
           f"savings last call {hook.last_report.savings_frac:.2f}")
     assert out["messages"][-1].content == "KX-29"        # evidence reached the model
     assert history == 64                                 # graph state untouched
-    assert most_seen <= 21                               # the model's view stayed bounded
+    assert most_seen <= 22                               # bounded (+1 since v0.12.1: the progress note)
     assert all("never restart" in json.dumps([x.content for x in m], default=str) for m in seen)
     assert set(hook.threads) == {"ops-1"}                # thread id reached the hook
     assert hook.curator_for("ops-1").replays == 1        # incremental: no rebuild per call
-    assert hook.last_report.savings_frac >= 0.9
+    # v0.12.1: 0.92 -> 0.80 on this call (it lands at a different point of
+    # the 72%/35% compaction cycle; the note itself is ~130 tokens)
+    assert hook.last_report.savings_frac >= 0.75
+    note = [x for x in seen[-1] if str(x.content).startswith("[earlier steps")]
+    assert len(note) == 1 and "read_log(batch=0)" in str(note[0].content)

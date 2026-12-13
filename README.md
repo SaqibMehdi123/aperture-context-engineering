@@ -65,7 +65,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 242 tests
+python -m pytest -q               # 247 tests
 ```
 
 ### As a Claude Code plugin
@@ -144,13 +144,17 @@ The agent keeps its full history; only what the model sees on each call is
 curated (one incremental curator per `thread_id`, system prompt sent
 unchanged). In the end-to-end test (`tests/test_v012.py`: real
 `create_agent` and `InMemorySaver`, a scripted model, 30 tool steps plus a
-follow-up), the agent held 64 messages while the model saw at most 22
-(21 plus the system prompt). The planted fact was answered, the rule was
-present on every call, and the last call was 92% smaller.
+follow-up), the agent held 64 messages while the model saw at most 23
+(the system prompt, the task, a one-line note of the reads that left the
+context, and the newest steps). The planted fact was answered, the rule was
+present on every call, and the last call was 80% smaller. Messages curation
+leaves unchanged are passed through as the original objects, so provider
+fields survive (Gemini 3 thought signatures, which `langchain-google-genai`
+keeps in `additional_kwargs`).
 
 On LangGraph's older `create_react_agent` (deprecated in 1.0), use
 `pre_model_hook=langgraph_pre_model_hook(token_budget=...)` instead
-(`tests/test_v011.py -k create_react_agent`, same numbers with 21).
+(`tests/test_v011.py -k create_react_agent`, same numbers with 22).
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](SKILL.md). Integration patterns for each provider and framework are
@@ -183,7 +187,7 @@ with 2 model behaviors, in 6 languages:
 | Full history (baseline) | 1.00 except injection | 0% | 100% |
 | Naive truncation | **0.00** | 48-61% | 0% |
 | Observation masking | **0.00 on aggregate + injection** | 27-60% | 100% |
-| **Aperture** | **1.00 on all 10** | **20-68%** | **100%** |
+| **Aperture** | **1.00 on all 10** | **32-72%** | **100%** |
 
 > These are deterministic stub models. They answer when the evidence is in
 > context and make something up (or say UNKNOWN) when it is not. The suite
@@ -201,7 +205,7 @@ The suite also checks:
 Known limits are printed as `LIMIT` rows instead of being hidden. Signature
 taint, for example, misses a paraphrased injection.
 
-Why 20-68% and not a bigger number: the window stays append-only between
+Why 32-72% and not a bigger number: the window stays append-only between
 compactions so the prompt cache stays valid. Aperture trades some raw token
 savings for cache hits; `cost_estimate()` shows which regime you are in. Full
 report: [results/eval-report.md](results/eval-report.md).
@@ -248,7 +252,19 @@ workflow under any policy (its tool calls failed the server's parser), and
 in the single-call benchmark it scored lower with Aperture than with full
 history; the report traces each failure to the model or the grader, with
 the evidence present in Aperture's request. One session per arm on small
-models: read it as a trace. Frontier-model numbers still need an API key.
+models: read it as a trace.
+
+**Gemini (hosted API, free tier).** On Gemini 3.5 Flash-Lite the same
+45-batch workflow answered correctly and kept the rule with Aperture, using
+23,769 prompt tokens where keeping everything used 220,501 on the same
+4-call path (-89%). A real LangChain v1 agent (`create_agent` +
+`ChatGoogleGenerativeAI`) reading 12 batches at a 1,500-token budget
+exposed two bugs in 0.12.0 - the newest tool result was dropped and nothing
+recorded the earlier reads, so the agent re-read batches 0 and 1 until its
+step limit. Fixed in 0.13.0: the same agent read each batch once, answered
+from re-admitted evidence, kept all 12 thought signatures, and used 12,118
+input tokens where no middleware used 119,921 (-90%). Details and every
+caveat: [results/real-model-evidence.md](results/real-model-evidence.md).
 
 ### Live benchmark: help wanted
 

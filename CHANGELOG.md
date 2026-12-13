@@ -4,6 +4,78 @@
 
 - Added a tight-budget Mistral tool-calling regression test for task retention and call/result pairing.
 
+## 0.13.0 - Gemini, and two bugs a real agent found
+
+Measured against the live Gemini API on 2026-12-13 (free tier: Gemini 3.5
+Flash-Lite, plus Gemini 3 Flash for the final build). Details:
+[results/real-model-evidence.md](results/real-model-evidence.md), section 3.
+
+### Fixed
+
+- **The newest tool result could be dropped.** `keep_recent` spared an
+  oversized result for elision, then kept shedding small spans to pay for
+  its full size, including that result's own ~10-token tool call; pair
+  closure then dropped the result as well. A real LangChain agent on Gemini
+  (budget 1,500, 12 batches of ~650 tokens) never saw the batch it had just
+  read and re-read batches 0 and 1 until its step limit. Now a span is
+  spared only when eliding saves a third or more (at least ~495 tokens), it
+  is counted at its elided size, and its tool call is never shed.
+  Regression test: `tests/test_newest_result_survives.py`.
+- **LangChain provider fields were dropped.** `aperture_middleware` and
+  `langgraph_pre_model_hook` rebuilt every message from its dict form,
+  losing `additional_kwargs`, `response_metadata` and ids - including the
+  Gemini 3 thought signatures `langchain-google-genai` keeps there (it then
+  sends a placeholder instead of the model's signature). Messages curation
+  leaves unchanged now pass through as the original objects; a changed
+  assistant message keeps the original's fields.
+
+### Added
+
+- **Progress note** (`progress_note=True`, default). When OpenAI-style
+  tool-call pairs leave the window, one pinned note after the task lists
+  them (`read_log(batch=0); read_log(batch=1); ...`), newest first within
+  ~8% of the budget and never more than the room left. With both fixes the
+  same real agent read each batch once and answered from re-admitted
+  evidence, with 12,118 input tokens where no middleware used 119,921
+  (-90%). Pass `progress_note=False` to turn it off.
+- **Gemini in the benchmark harnesses.** `agent_loop.py` keeps provider
+  fields on tool calls (Gemini 3 answers HTTP 400 to a call missing its
+  thought signature), omits `seed` for Gemini's endpoint, reads cache hits
+  from `prompt_tokens_details`, and gains `--min-interval` and
+  `--reasoning-effort`; `live_bench.py` adds Google's documented
+  placeholder signature to its synthetic tool calls and gains
+  `--min-interval`. Both stop cleanly on a daily quota.
+- **`bench/langchain_agent.py`**: the real `create_agent` run above.
+- **`tests/test_gemini_signatures.py`**: `curate_messages`,
+  `MessageCurator` and `wrap_openai` keep thought signatures byte-identical.
+- **Gemini results** (3.5 Flash-Lite): in the 45-batch agent loop Aperture
+  answered and kept the rule with 23,769 prompt tokens where keeping
+  everything used 220,501 on the same path (-89%); in `live_bench` (30
+  tasks) 0.97 success vs 0.93 full history, with 64% fewer input tokens.
+
+### Changed
+
+- `langgraph_pre_model_hook` returns LangChain message objects for
+  LangChain input (dicts still for duck-typed input): mixing restored
+  `AIMessage`s with dict tool results fails LangGraph's tool-pairing check.
+- Deterministic eval (`scripts/run_eval.py`): Aperture's savings range is
+  now 32-72% (was 20-68%), success still 1.00 on all 10 families and
+  constraint survival 100%: spans just over the elision threshold, which
+  elision barely shrank, now leave via the cap and stay in the archive.
+- End-to-end LangChain tests: the model sees one more message (the note);
+  the last call is 80% smaller (was 92%: it lands at a different point of
+  the compaction cycle). Over the whole scripted session the note costs ~9%
+  more tokens.
+
+### Known limits
+
+- Re-admitted evidence is added without a budget check (by design); on the
+  30 `live_bench` transcripts one task ends 2 tokens over its budget, and
+  the over-budget flag reports it.
+- The progress note is a user-role message after the task; a model that
+  treats the last user message as its instruction could misread it. The
+  real Gemini runs did not; the offline stub model needed to skip it.
+
 ## 0.12.0 - real models, LangChain v1
 
 The first measurements with real models deciding every step

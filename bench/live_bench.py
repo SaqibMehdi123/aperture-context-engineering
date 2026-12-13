@@ -149,17 +149,30 @@ def flatten(msgs: list[dict]) -> str:
 # --------------------------------------------------------------------------
 # providers
 # --------------------------------------------------------------------------
-def _post(url: str, headers: dict, body: dict, retries: int = 4) -> dict:
+MIN_INTERVAL = 0.0  # --min-interval: seconds between requests (per-minute quotas)
+_last_post = 0.0
+
+
+def _post(url: str, headers: dict, body: dict, retries: int = 6) -> dict:
+    global _last_post
     data = json.dumps(body).encode("utf-8")
     for attempt in range(retries):
+        gap = MIN_INTERVAL - (time.monotonic() - _last_post)
+        if gap > 0:
+            time.sleep(gap)
+        _last_post = time.monotonic()
         req = urllib.request.Request(url, data=data, headers={"content-type": "application/json", **headers})
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")[:400]
+            full = e.read().decode("utf-8", "replace")
+            detail = full[:400]
+            if e.code == 429 and "PerDay" in full:
+                raise SystemExit(f"daily quota exhausted: {detail}")
             if e.code in (429, 500, 502, 503, 529) and attempt < retries - 1:
-                time.sleep(2 ** attempt * 2)
+                m = re.search(r'"retryDelay":\s*"(\d+)', full)
+                time.sleep(min(90, int(m.group(1)) + 1) if m else 2 ** attempt * 2)
                 continue
             raise SystemExit(f"HTTP {e.code} from {url}: {detail}")
         except urllib.error.URLError as e:
@@ -170,6 +183,24 @@ def _post(url: str, headers: dict, body: dict, retries: int = 4) -> dict:
     raise SystemExit("unreachable")
 
 
+# Gemini 3 rejects a tool call without a thought signature (HTTP 400). These
+# transcripts are synthetic, so they get the placeholder Google documents for
+# function calls that the model did not produce. Applied after the arm's
+# policy, identically for every arm.
+PLACEHOLDER_SIGNATURE = "skip_thought_signature_validator"
+
+
+def with_placeholder_signatures(msgs: list[dict]) -> list[dict]:
+    out = []
+    for m in msgs:
+        if m.get("tool_calls"):
+            m = {**m, "tool_calls": [c if c.get("extra_content") else
+                                     {**c, "extra_content": {"google": {"thought_signature": PLACEHOLDER_SIGNATURE}}}
+                                     for c in m["tool_calls"]]}
+        out.append(m)
+    return out
+
+
 def call_model(args, msgs: list[dict], family: str, plan, seed: int) -> tuple[str, int]:
     """Returns (reply_text, input_tokens as reported by the provider)."""
     if args.dry_run:
@@ -177,6 +208,8 @@ def call_model(args, msgs: list[dict], family: str, plan, seed: int) -> tuple[st
         return ev.RealisticModel(family, plan, seed).complete(text), estimate_tokens(text)
     key = "" if args.api_key_env == "NONE" else os.environ.get(args.api_key_env, "")
     if args.provider == "openai":
+        if args.thought_signatures or "generativelanguage.googleapis.com" in (args.base_url or ""):
+            msgs = with_placeholder_signatures(msgs)
         body = {"model": args.model, "messages": msgs, "max_tokens": args.max_tokens,
                 "temperature": 0}
         if not args.no_tools_param:
@@ -223,14 +256,20 @@ def main() -> None:
                    help="multiply the per-family aperture budgets (they are sized for the char estimator)")
     p.add_argument("--keep-last", type=int, default=8, help="naive_truncate: messages kept")
     p.add_argument("--max-tokens", type=int, default=200)
+    p.add_argument("--min-interval", type=float, default=0.0,
+                   help="seconds between requests, to stay under a requests-per-minute quota")
+    p.add_argument("--thought-signatures", action="store_true",
+                   help="add Gemini's placeholder thought signature to synthetic tool calls "
+                        "(automatic for generativelanguage.googleapis.com)")
     p.add_argument("--no-tools-param", action="store_true",
                    help="omit tools/tool_choice (servers that reject them)")
     p.add_argument("--timeout", type=float, default=120.0, help="seconds per HTTP call (raise for CPU-only local models)")
     p.add_argument("--dry-run", action="store_true", help="offline: deterministic stub model")
     p.add_argument("--yes", action="store_true", help="actually call the API")
     args = p.parse_args()
-    global TIMEOUT
+    global TIMEOUT, MIN_INTERVAL
     TIMEOUT = args.timeout
+    MIN_INTERVAL = args.min_interval
 
     if not args.dry_run and not args.model:
         p.error("--model is required (or use --dry-run)")
