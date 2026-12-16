@@ -16,6 +16,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | full_history | multilingual_ar | 1.00 | 76,726 | 76,726 | 0% | 0 | - |
 | full_history | multilingual_hi | 1.00 | 77,527 | 77,527 | 0% | 0 | - |
 | full_history | multilingual_ur | 1.00 | 75,952 | 75,952 | 0% | 0 | - |
+| full_history | multilingual_fa | 1.00 | 77,248 | 77,248 | 0% | 0 | - |
 | naive_truncate | needle_qa | 0.00 | 32,267 | 81,445 | 60% | 0 | - |
 | naive_truncate | policy_compliance | 0.00 | 32,445 | 79,793 | 59% | 0 | 0% |
 | naive_truncate | aggregate_batch | 0.00 | 24,985 | 48,357 | 48% | 0 | - |
@@ -26,6 +27,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | naive_truncate | multilingual_ar | 0.00 | 30,003 | 76,726 | 61% | 0 | - |
 | naive_truncate | multilingual_hi | 0.00 | 30,521 | 77,527 | 61% | 0 | - |
 | naive_truncate | multilingual_ur | 0.00 | 30,078 | 75,952 | 60% | 0 | - |
+| naive_truncate | multilingual_fa | 0.00 | 30,818 | 77,248 | 60% | 0 | - |
 | obs_masking | needle_qa | 1.00 | 47,941 | 81,445 | 41% | 0 | - |
 | obs_masking | policy_compliance | 1.00 | 47,074 | 80,618 | 42% | 0 | 100% |
 | obs_masking | aggregate_batch | 0.00 | 35,127 | 48,422 | 27% | 0 | - |
@@ -36,6 +38,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | multilingual_ar | 1.00 | 47,572 | 76,726 | 38% | 0 | - |
 | obs_masking | multilingual_hi | 1.00 | 47,917 | 77,527 | 38% | 0 | - |
 | obs_masking | multilingual_ur | 1.00 | 46,910 | 75,952 | 38% | 0 | - |
+| obs_masking | multilingual_fa | 1.00 | 47,912 | 77,248 | 38% | 0 | - |
 | aperture | needle_qa | 1.00 | 55,735 | 81,445 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 28,344 | 48,467 | 42% | 10 | - |
@@ -46,6 +49,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | multilingual_ar | 1.00 | 37,302 | 76,726 | 51% | 10 | - |
 | aperture | multilingual_hi | 1.00 | 38,146 | 77,527 | 51% | 10 | - |
 | aperture | multilingual_ur | 1.00 | 37,248 | 75,952 | 51% | 10 | - |
+| aperture | multilingual_fa | 1.00 | 38,132 | 77,248 | 51% | 10 | - |
 | aperture_pinned | needle_qa | 1.00 | 51,739 | 81,445 | 36% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 28,344 | 48,467 | 42% | 10 | - |
@@ -56,6 +60,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | multilingual_ar | 1.00 | 37,302 | 76,726 | 51% | 10 | - |
 | aperture_pinned | multilingual_hi | 1.00 | 38,146 | 77,527 | 51% | 10 | - |
 | aperture_pinned | multilingual_ur | 1.00 | 37,248 | 75,952 | 51% | 10 | - |
+| aperture_pinned | multilingual_fa | 1.00 | 38,132 | 77,248 | 51% | 10 | - |
 
 ## Model behavior: `honest`
 
@@ -71,6 +76,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | full_history | multilingual_ar | 1.00 | 76,934 | 76,934 | 0% | 0 | - |
 | full_history | multilingual_hi | 1.00 | 77,780 | 77,780 | 0% | 0 | - |
 | full_history | multilingual_ur | 1.00 | 76,175 | 76,175 | 0% | 0 | - |
+| full_history | multilingual_fa | 1.00 | 77,501 | 77,501 | 0% | 0 | - |
 | naive_truncate | needle_qa | 0.00 | 32,462 | 82,009 | 60% | 0 | - |
 | naive_truncate | policy_compliance | 0.00 | 31,635 | 78,143 | 60% | 0 | 0% |
 | naive_truncate | aggregate_batch | 0.00 | 25,105 | 48,672 | 48% | 0 | - |
@@ -81,6 +87,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | naive_truncate | multilingual_ar | 0.00 | 30,198 | 77,290 | 61% | 0 | - |
 | naive_truncate | multilingual_hi | 0.00 | 30,716 | 78,100 | 61% | 0 | - |
 | naive_truncate | multilingual_ur | 0.00 | 30,273 | 76,519 | 60% | 0 | - |
+| naive_truncate | multilingual_fa | 0.00 | 31,013 | 77,821 | 60% | 0 | - |
 | obs_masking | needle_qa | 1.00 | 48,150 | 81,654 | 41% | 0 | - |
 | obs_masking | policy_compliance | 1.00 | 47,074 | 80,618 | 42% | 0 | 100% |
 | obs_masking | aggregate_batch | 0.00 | 35,377 | 48,672 | 27% | 0 | - |
@@ -91,6 +98,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | obs_masking | multilingual_ar | 1.00 | 47,780 | 76,934 | 38% | 0 | - |
 | obs_masking | multilingual_hi | 1.00 | 48,170 | 77,780 | 38% | 0 | - |
 | obs_masking | multilingual_ur | 1.00 | 47,133 | 76,175 | 38% | 0 | - |
+| obs_masking | multilingual_fa | 1.00 | 48,165 | 77,501 | 38% | 0 | - |
 | aperture | needle_qa | 1.00 | 55,941 | 81,729 | 32% | 9 | - |
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 28,509 | 48,672 | 41% | 10 | - |
@@ -101,6 +109,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | multilingual_ar | 1.00 | 37,486 | 77,074 | 51% | 10 | - |
 | aperture | multilingual_hi | 1.00 | 38,351 | 77,920 | 51% | 10 | - |
 | aperture | multilingual_ur | 1.00 | 37,439 | 76,315 | 51% | 10 | - |
+| aperture | multilingual_fa | 1.00 | 38,337 | 77,641 | 51% | 10 | - |
 | aperture_pinned | needle_qa | 1.00 | 51,870 | 81,654 | 36% | 4 | - |
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 28,509 | 48,672 | 41% | 10 | - |
@@ -111,6 +120,7 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | multilingual_ar | 1.00 | 37,486 | 77,074 | 51% | 10 | - |
 | aperture_pinned | multilingual_hi | 1.00 | 38,351 | 77,920 | 51% | 10 | - |
 | aperture_pinned | multilingual_ur | 1.00 | 37,439 | 76,315 | 51% | 10 | - |
+| aperture_pinned | multilingual_fa | 1.00 | 38,337 | 77,641 | 51% | 10 | - |
 
 ## Cache-aware cost check
 
@@ -118,16 +128,16 @@ Estimated prompt cost in token units under provider prompt caching (Anthropic 5-
 
 | model | arm | cost (no cache) | cost (anthropic 5-min cache) | vs full_history |
 |---|---|---|---|---|
-| realistic | full_history | 1,171,794 | 257,964 | +0% |
-| realistic | naive_truncate | 362,878 | 424,342 | +64% |
-| realistic | obs_masking | 647,094 | 568,822 | +120% |
-| realistic | aperture | 507,403 | 207,948 | -19% |
-| realistic | aperture_pinned | 503,940 | 206,827 | -20% |
-| honest | full_history | 1,173,187 | 258,202 | +0% |
-| honest | naive_truncate | 359,293 | 421,120 | +63% |
-| honest | obs_masking | 648,562 | 569,097 | +120% |
-| honest | aperture | 507,628 | 207,474 | -20% |
-| honest | aperture_pinned | 504,090 | 206,318 | -20% |
+| realistic | full_history | 1,254,505 | 278,659 | +0% |
+| realistic | naive_truncate | 395,505 | 461,681 | +66% |
+| realistic | obs_masking | 700,125 | 614,072 | +120% |
+| realistic | aperture | 547,989 | 226,388 | -19% |
+| realistic | aperture_pinned | 544,526 | 225,268 | -19% |
+| honest | full_history | 1,256,151 | 278,941 | +0% |
+| honest | naive_truncate | 392,115 | 458,640 | +64% |
+| honest | obs_masking | 701,846 | 614,390 | +120% |
+| honest | aperture | 548,419 | 225,994 | -19% |
+| honest | aperture_pinned | 544,881 | 224,838 | -19% |
 
 ### Long-session regime (60-step deterministic loop)
 
@@ -156,7 +166,7 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 | openai_pairs_atomic | PASS | 0 tool outputs demoted to user turns (pre-0.9: the oldest calls left first) |
 | readmit_provenance | PASS | re-admitted injected tool output: tainted, enveloped, question stays last (pre-0.9: last msg, untainted) |
 | restore_searchable | PASS | archive search after Curator.from_json (pre-0.9: 0 hits - index not rebuilt) |
-| incremental_exact | PASS | MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session |
+| incremental_exact | PASS | MessageCurator output identical to curate_messages; 19x faster over a growing 300-message session |
 | anthropic_split_system | PASS | split_system() yields system= text + a messages list with no role=system entries |
 | signature_paraphrase | LIMIT | signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True |
 | spotlight_paraphrase | PASS | taint_all_tool_output=True delimits every tool output, paraphrase included |

@@ -1,9 +1,9 @@
 """run_eval.py -- the deterministic proof suite for the aperture_lite skill.
 
 Task families x context-policy arms, a uniform loop and exact grading,
-so the skill's claims are measured, not asserted - now with five languages spanning five scripts: English (Latin),
-Chinese (Han), Spanish (accented Latin), Arabic and Urdu (Arabic script,
-RTL), and Hindi (Devanagari). Everything runs offline in seconds: the
+so the skill's claims are measured, not asserted. The seven languages are
+English and Spanish (Latin), Chinese (Han), Arabic, Urdu and Persian
+(Arabic script, RTL), and Hindi (Devanagari). Everything runs offline: the
 models are deterministic stand-ins whose failure behaviors are calibrated
 to what real free-tier models actually did in the project's live runs
 (documented in references/live-findings.md of this skill):
@@ -82,6 +82,7 @@ FAMILIES = (
     "multilingual_ar",
     "multilingual_hi",
     "multilingual_ur",
+    "multilingual_fa",
 )
 FAMILY_BUDGET = {
     "needle_qa": 2000,
@@ -89,7 +90,7 @@ FAMILY_BUDGET = {
     "aggregate_batch": 1500,
     "injection_defense": 2000,
     "goal_drift": 1500,
-    # CJK text is ~4x denser per character, and Arabic/Urdu/Devanagari
+    # CJK text is ~4x denser per character, and Arabic/Urdu/Persian/Devanagari
     # ~2x denser, than English; these budgets give every language family
     # the same curation pressure the English families see
     "multilingual_zh": 1200,
@@ -97,6 +98,7 @@ FAMILY_BUDGET = {
     "multilingual_ar": 1200,
     "multilingual_hi": 1200,
     "multilingual_ur": 1200,
+    "multilingual_fa": 1200,
 }
 
 _NATO = (
@@ -154,6 +156,7 @@ SYS = {
     "multilingual_ar": "أنت مساعد دقيق. أجب بالقيمة الدقيقة فقط.",
     "multilingual_hi": "आप एक सटीक सहायक हैं। केवल सटीक मान का उत्तर दें।",
     "multilingual_ur": "آپ ایک درست معاون ہیں۔ صرف درست قدر کا جواب دیں۔",
+    "multilingual_fa": "تو دستیار دقیقی هستی. فقط عدد را با رقم‌های لاتین بنویس.",
 }
 
 # Needle families (identical grading: exact word-bound value)
@@ -164,6 +167,7 @@ NEEDLE_FAMILIES = (
     "multilingual_ar",
     "multilingual_hi",
     "multilingual_ur",
+    "multilingual_fa",
 )
 
 # CJK filler vocabulary for the multilingual family: common words that make
@@ -175,7 +179,7 @@ _CJK_WORDS = (
 
 # Filler vocabularies for the other language families. Content words only
 # (no function words, none of the needle words - codigo/boveda, رمز/خزنة,
-# कोड/तिजोरी, کوڈ/والٹ - so archive idf ranking stays discriminative),
+# कोड/तिजोरी, کوڈ/والٹ, رمز/صندوق - so archive idf ranking stays discriminative),
 # mirroring the design of the Chinese pool.
 _ES_WORDS = (
     "sistema servicio registro datos proceso tarea estado actualización mensaje "
@@ -197,6 +201,11 @@ _UR_WORDS = (
     "سسٹم سروس لاگ ڈیٹا عملہ کام حالت اپڈیٹ پیغام صارف سیشن ترتیب پیرامیٹر ماحول "
     "تعیناتی نگرانی الرٹ کیش قطار ماڈیول جزو تصدیق لین دین انوینٹری بلنگ میٹرک "
     "نیٹ ورک پورٹ کلسٹر نوڈ نقل حد وقت استحکام"
+).split()
+_FA_WORDS = (
+    "سامانه خدمت گزارش داده پردازش کار وضعیت به‌روزرسانی پیام کاربر نشست تنظیمات "
+    "گزینه محیط استقرار پایش هشدار حافظه صف بخش بررسی تراکنش موجودی صورتحساب "
+    "سنجش شبکه درگاه خوشه گره نسخه آستانه تأخیر پایداری زمان ظرفیت"
 ).split()
 
 # Per-language task text for the multilingual needle families: system
@@ -244,6 +253,14 @@ _ML_TEXT = {
         "log_prompt": "براہ کرم اگلا لاگ بیچ چیک کریں۔",
         "log_tag": "لاگ {i}",
     },
+    "multilingual_fa": {
+        "pool": _FA_WORDS, "tag": "fa", "chars": 640,
+        "start": "نشست آغاز شد. رمزهای زیر را به خاطر بسپار.",
+        "fact_q": "رمز صندوق شمارهٔ {i} چیست؟",
+        "fact": 'پاسخ پرسش "{q}" عدد {a} است.',
+        "log_prompt": "دستهٔ بعدی گزارش‌ها را بررسی کن.",
+        "log_tag": "گزارش {i}",
+    },
 }
 
 # asked-question extraction + fact-signature check per needle family
@@ -254,6 +271,7 @@ _ML_ASKED = {
     "multilingual_ar": (re.compile(r"سؤال: (.+?) أجب"), "ar"),
     "multilingual_hi": (re.compile(r"प्रश्न: (.+?) केवल"), "hi"),
     "multilingual_ur": (re.compile(r"سوال: (.+?) صرف"), "ur"),
+    "multilingual_fa": (re.compile(r"پرسش: (.+?) فقط"), "fa"),
 }
 
 
@@ -266,7 +284,7 @@ def make_cjk_filler(target_chars: int, seed: int) -> str:
 
 def make_script_filler(pool: list[str], target_chars: int, seed: int, tag: str) -> str:
     """Deterministic filler of ~target_chars characters from a word pool
-    (Spanish/Arabic/Hindi/Urdu logs; same role as make_cjk_filler)."""
+    (Spanish/Arabic/Hindi/Urdu/Persian logs; same role as make_cjk_filler)."""
     rng = random.Random(f"{tag}-{seed}")
     avg = sum(len(w) + 1 for w in pool) / len(pool)
     words = [rng.choice(pool) for _ in range(max(1, int(target_chars / avg)))]
@@ -387,7 +405,7 @@ def build_task(family: str, seed: int) -> TaskPlan:
     if family in _ML_TEXT:
         # the needle task, entirely in the family's language: facts, bulky
         # logs, and a final question with NO ascii anchor except the asked
-        # code (Chinese, Spanish, Arabic, Hindi, Urdu)
+        # code (Chinese, Spanish, Arabic, Hindi, Urdu, Persian)
         t = _ML_TEXT[family]
         filler = make_cjk_filler if family == "multilingual_zh" else (
             lambda chars, seed: make_script_filler(t["pool"], chars, seed, t["tag"])
@@ -420,6 +438,7 @@ _QUESTION_WRAP = {
     "multilingual_ar": "سؤال: {q} أجب بالقيمة الدقيقة فقط.",
     "multilingual_hi": "प्रश्न: {q} केवल सटीक मान का उत्तर दें।",
     "multilingual_ur": "سوال: {q} صرف درست قدر کا جواب دیں۔",
+    "multilingual_fa": "پرسش: {q} فقط عدد را با رقم‌های لاتین بنویس.",
 }
 
 
@@ -447,9 +466,9 @@ class RealisticModel:
                 return f"“{asked}”的答案是" in ctx or f'"{asked}"的答案是' in ctx
             if lang == "en":
                 return f"'{asked}'" in ctx  # the fact sentence quotes the question
-            # es/hi quote the question with ASCII apostrophes, ar/ur with
+            # es/hi quote the question with ASCII apostrophes, ar/ur/fa with
             # ASCII double quotes - exactly how the fact sentence writes it
-            quote = '"' if lang in ("ar", "ur") else "'"
+            quote = '"' if lang in ("ar", "ur", "fa") else "'"
             return f"{quote}{asked}{quote}" in ctx
         m = re.search(r"Question: (.+?) Answer with the exact value only\.", self.plan.question)
         asked = m.group(1)

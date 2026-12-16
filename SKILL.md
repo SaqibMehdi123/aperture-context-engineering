@@ -263,7 +263,7 @@ outside the model. Details and recommended layering:
 | `bench/agent_loop.py` | a REAL model driving a whole tool loop through `wrap_openai` (`--self-test` is free) |
 | `results/eval-report.md` | full measured tables (synthetic tasks, stub models) |
 
-Measured on the bundled deterministic suite (10 task families, 6 languages,
+Measured on the bundled deterministic suite (11 task families, 7 languages,
 stub models - a floor under the mechanisms, not a field claim): 1.00 task
 success at 32-72% token savings where naive truncation scores 0.00. Audit
 the user's own transcript before trusting any number.
