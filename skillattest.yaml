@@ -52,7 +52,7 @@ cases:
       stdout:
         matches: "[0-9]+ passed"
 
-  # --- 4. The deterministic eval suite (10 families x 5 arms) -------------
+  # --- 4. The deterministic eval suite (11 families x 5 arms) -------------
   - name: deterministic eval suite succeeds and writes its report
     run: python3 scripts/run_eval.py
     timeout: 300

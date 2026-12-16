@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a Persian retrieval task (`multilingual_fa`, #10). Across five
+  seeds, both stub models recover the code with Aperture and miss it
+  with naive truncation. No changes to the runtime.
 - Added tight-budget Cohere v2 tool-call tests preserving tool plans, document blocks and call/result pairing during compaction.
 - The Cohere and Mistral shape checks now require an added note to carry
   Aperture's bracketed marker, so a flattened user turn no longer passes.
