@@ -182,6 +182,14 @@
   now sent as blocks, and neighbouring turns of one role are joined. Checked
   against the request model that ships with `botocore`, not the live API.
 
+### OpenAI Agents SDK
+
+- `openai_agents_filter(token_budget=...)` is a `call_model_input_filter`: it
+  curates what the model sees before every call of a run, while sessions and
+  results keep the full history. Its `archive_tool()` lets the agent search
+  what was removed (#8). Tested with `openai-agents` 0.28 and a scripted
+  model, not with a live one.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

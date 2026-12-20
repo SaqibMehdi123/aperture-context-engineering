@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 639 tests
+python -m pytest -q               # 646 tests
 ```
 
 ### As a Claude Code plugin
@@ -168,6 +168,20 @@ keeps in `additional_kwargs`).
 On LangGraph's older `create_react_agent` (deprecated in 1.0), use
 `pre_model_hook=langgraph_pre_model_hook(token_budget=...)` instead
 (`tests/test_v011.py -k create_react_agent`, same numbers with 22).
+
+### 6. OpenAI Agents SDK
+
+```python
+from agents import Agent, RunConfig, Runner
+from aperture_lite import openai_agents_filter
+
+curate = openai_agents_filter(token_budget=24_000, taint_all_tool_output=True)
+agent = Agent(name="Ops", tools=[read_logs, curate.archive_tool()])
+await Runner.run(agent, "Audit the logs.", run_config=RunConfig(call_model_input_filter=curate))
+```
+
+Sessions and run results keep the full history. `archive_tool()` is optional
+and lets the model search what was removed.
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SKILL.md). Integration patterns for each provider and framework are

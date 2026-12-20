@@ -73,6 +73,7 @@ from aperture_lite.emit import (
 from aperture_lite.integrations import (
     aperture_middleware,
     langgraph_pre_model_hook,
+    openai_agents_filter,
     wrap_anthropic,
     wrap_openai,
 )
@@ -129,6 +130,7 @@ __all__ = [
     "wrap_openai",
     "wrap_anthropic",
     "langgraph_pre_model_hook",
+    "openai_agents_filter",
     "aperture_middleware",
     # span classes
     "SPAN_SYSTEM",
