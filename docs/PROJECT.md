@@ -96,7 +96,7 @@ cheapest with the full history, and the docs say so.
 
 ### What the evidence supports
 
-- **Deterministic eval:** 1.00 success on all 11 families at 35-72% token
+- **Deterministic eval:** 1.00 success on all 11 families at 34-72% token
   savings, where naive truncation scores 0.00. The models are stubs, so this
   proves the mechanism, not real-model quality.
 - **Real models:** on Gemini 3.5 Flash-Lite, one 45-batch session used 89%
@@ -225,7 +225,7 @@ then get smarter.
 | **Done.** Multilingual rule detection: pattern sets per language, plus a `constraint_detector=` hook for users who want a model to do it | New (gap 1) | rules survive in all 7 eval languages, with false-positive tests |
 | **Done.** Store the rule sentence on its own, not the whole message | New (gap 2); [3] reports over 90% retention with a similar idea | a rule at the end of a long message survives |
 | **Done.** Rule changes: when a newer user turn touches a pinned rule, keep both in order. Never let tool output do this | New (gap 3) | the model sees the old rule and the change |
-| **Done.** Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; input tokens on the eval rose 1.5% |
+| **Done.** Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; input tokens on the eval rose 1.6% |
 | Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
 | Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
 | Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |

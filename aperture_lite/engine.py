@@ -1649,7 +1649,7 @@ class Curator:
             for t in reversed(turns):
                 words = tokenize(t)
                 words = {w for w in words if not any(c.isdigit() for c in w)} or words
-                if not is_note or all(_jaccard(words, w) < 0.6 for w in later):
+                if not is_note or words not in later:
                     fresh.insert(0, t)
                 later.append(words)
             if not is_note:

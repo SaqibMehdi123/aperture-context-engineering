@@ -666,7 +666,7 @@
       "dropped_spans": 131,
       "family": "needle_qa",
       "full_history_tokens": 81445,
-      "input_tokens": 53280,
+      "input_tokens": 53374,
       "model": "realistic",
       "n": 5,
       "re_admissions": 9,
@@ -677,7 +677,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3458,
+      "savings_frac": 0.3447,
       "success_rate": 1.0
     },
     {
@@ -706,7 +706,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 29064,
+      "input_tokens": 29164,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -717,7 +717,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4003,
+      "savings_frac": 0.3983,
       "success_rate": 1.0
     },
     {
@@ -926,7 +926,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 29064,
+      "input_tokens": 29164,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -937,7 +937,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4003,
+      "savings_frac": 0.3983,
       "success_rate": 1.0
     },
     {
@@ -1766,7 +1766,7 @@
       "dropped_spans": 130,
       "family": "needle_qa",
       "full_history_tokens": 81714,
-      "input_tokens": 52487,
+      "input_tokens": 52534,
       "model": "honest",
       "n": 5,
       "re_admissions": 9,
@@ -1777,7 +1777,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3577,
+      "savings_frac": 0.3571,
       "success_rate": 1.0
     },
     {
@@ -1806,7 +1806,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 29229,
+      "input_tokens": 29329,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1817,7 +1817,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3995,
+      "savings_frac": 0.3974,
       "success_rate": 1.0
     },
     {
@@ -2026,7 +2026,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 29229,
+      "input_tokens": 29329,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -2037,7 +2037,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.3995,
+      "savings_frac": 0.3974,
       "success_rate": 1.0
     },
     {
@@ -2241,16 +2241,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 228912.1,
-        "cost_uncached": 557727.0,
-        "delta_vs_full_cached_pct": -17.85,
+        "cost_cached_anthropic_5min": 228961.1,
+        "cost_uncached": 557929.0,
+        "delta_vs_full_cached_pct": -17.83,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 226558.5,
-        "cost_uncached": 556754.0,
-        "delta_vs_full_cached_pct": -18.7,
+        "cost_cached_anthropic_5min": 226597.2,
+        "cost_uncached": 556854.0,
+        "delta_vs_full_cached_pct": -18.68,
         "model": "realistic"
       },
       {
@@ -2276,16 +2276,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 227936.6,
-        "cost_uncached": 557115.0,
-        "delta_vs_full_cached_pct": -18.29,
+        "cost_cached_anthropic_5min": 227980.5,
+        "cost_uncached": 557266.0,
+        "delta_vs_full_cached_pct": -18.27,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 226044.5,
-        "cost_uncached": 557099.0,
-        "delta_vs_full_cached_pct": -18.96,
+        "cost_cached_anthropic_5min": 226083.2,
+        "cost_uncached": 557199.0,
+        "delta_vs_full_cached_pct": -18.95,
         "model": "honest"
       }
     ],
@@ -2362,7 +2362,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

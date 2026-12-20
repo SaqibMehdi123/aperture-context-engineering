@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 328 tests
+python -m pytest tests/ -q            # 329 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -269,5 +269,5 @@ outside the model. Details and recommended layering:
 
 Measured on the bundled deterministic suite (11 task families, 7 languages,
 stub models - a floor under the mechanisms, not a field claim): 1.00 task
-success at 35-72% token savings where naive truncation scores 0.00. Audit
+success at 34-72% token savings where naive truncation scores 0.00. Audit
 the user's own transcript before trusting any number.

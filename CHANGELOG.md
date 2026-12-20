@@ -40,8 +40,8 @@
 - The note does not count as evidence when the curator decides whether to
   restore something from the archive.
 - **Measured:** `scripts/run_eval.py` still scores 1.00 on all 11 families
-  with no `FAIL` rows. Aperture's input tokens rise 1.5% in total, and savings
-  per family are now 35-72% (was 32-72%). `results/` is regenerated. Not
+  with no `FAIL` rows. Aperture's input tokens rise 1.6% in total, and savings
+  per family are now 34-72% (was 32-72%). `results/` is regenerated. Not
   measured on real models yet.
 
 ### Other

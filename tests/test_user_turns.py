@@ -126,3 +126,9 @@ def test_incremental_replay_and_checkpoint_agree():
     restored = Curator.from_json(json.dumps(json.loads(mc.curator.to_json())))
     assert restored.context_messages() == mc.curator.context_messages()
     assert restored.user_turn_share == 0.1
+
+
+def test_similar_rules_are_not_treated_as_repeats():
+    rules = ["Skip the vendor directory when you scan code.", "Skip the build directory when you scan code."]
+    out, _ = keep(session(*rules))
+    assert all(r in text_of(out) for r in rules)
