@@ -58,12 +58,13 @@ Look for issues labelled `good first issue`.
 | Rule detection: patterns per language, changes to rules | `aperture_lite/rules.py`, phrase lists in `tests/rule_phrases.py` |
 | Provider message shapes in (ingest) | `aperture_lite/adapters.py` (`_ingest_message`, `_cleared_raw`, `_has_block`) |
 | Provider message shapes out (emit), validation | `aperture_lite/emit.py` |
-| Drop archive and lexical retrieval | `aperture_lite/archive.py` |
+| Drop archive, keyword search and the optional retriever | `aperture_lite/archive.py` |
 | Archive-search tool for the model | `aperture_lite/tools.py` |
 | One-line SDK wrappers | `aperture_lite/integrations.py` |
 | CLI (`aperture audit/validate/version`) | `aperture_lite/cli.py`, `aperture_lite/audit.py` |
 | Deterministic eval and task families | `scripts/run_eval.py` |
 | Live benchmark | `bench/live_bench.py` |
+| Recall by meaning, per embedding model | `bench/paraphrase_recall.py` |
 | The Claude skill itself | `SKILL.md`, `references/` |
 
 ### Adding a task family

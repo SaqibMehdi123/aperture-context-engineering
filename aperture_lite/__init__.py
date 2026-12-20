@@ -22,7 +22,15 @@ One-shot (no loop changes) - note the tuple unpack:
 """
 
 from aperture_lite.adapters import MessageCurator, curate_messages
-from aperture_lite.archive import ArchivedSpan, SpanArchive, has_cjk, tokenize
+from aperture_lite.archive import (
+    ArchivedSpan,
+    EmbeddingRetriever,
+    Match,
+    Retriever,
+    SpanArchive,
+    has_cjk,
+    tokenize,
+)
 from aperture_lite.engine import (
     SPAN_ASSISTANT,
     SPAN_CONSTRAINT,
@@ -86,6 +94,9 @@ __all__ = [
     "Guardrail",
     "HeuristicSelector",
     "SpanArchive",
+    "EmbeddingRetriever",
+    "Match",
+    "Retriever",
     "ArchivedSpan",
     "TraceLedger",
     "SurvivalProbes",

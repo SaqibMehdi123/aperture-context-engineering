@@ -17,6 +17,7 @@ the window immediately before each model call.
 - Setting the budget: allocation guidance
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
+- Searching by meaning (optional)
 - Choosing knobs
 
 ## Pattern 0: wrap the SDK client (one line)
@@ -430,6 +431,46 @@ Keep `auto_readmit=True` (default) whenever the model might fabricate
 instead - which, per the live evidence, is the common case. The two
 compose: auto re-admission catches numeric/date/amount references and
 rare-word anchors; the retry protocol is your manual backstop.
+
+## Searching by meaning (optional)
+
+Archive search matches words. "Who signed off on giving the money back?" does
+not find "approved the refund". To cover that, bring an embedding function:
+
+```python
+from aperture_lite import EmbeddingRetriever, MessageCurator
+
+def embed(texts: list[str]) -> list[list[float]]:
+    data = openai_client.embeddings.create(model="text-embedding-3-small", input=texts).data
+    return [d.embedding for d in data]
+
+mc = MessageCurator(token_budget=24_000, retriever=EmbeddingRetriever(embed, min_similarity=0.3))
+```
+
+- It works in every entry point (`wrap_openai(..., retriever=...)` and so on),
+  for automatic re-admission and for the `archive_search` tool.
+- The keyword search still runs and its best match comes first, so exact ids
+  and numbers are found as before.
+- **Your archived text goes to whatever `embed` calls.** With a hosted model
+  that includes every tool output that left the window.
+- `embed` is called once per question, and once per new passage when a
+  question is asked. It runs inside `curate`, so a slow one delays the call.
+  If it raises, the keyword results are used and the ledger records
+  `retriever_error`.
+- Set `min_similarity` for your model. `python bench/paraphrase_recall.py
+  --model <sentence-transformers name>` prints recall and false matches per
+  level.
+- The vectors are compared in plain Python: about a second per question for
+  25,000 passages. For large archives raise `passage_chars`, at the cost of
+  recall, or use a vector database.
+- For a vector database, write a class with
+  `search(query, rows, k) -> list[Match]` instead.
+- A checkpoint holds no functions: `Curator.from_json(text, retriever=...)`.
+
+Measured with all-MiniLM-L6-v2 on 20 questions written to avoid the facts'
+words: 14 facts came back at 0.3, against 1 with keywords only. None of 10
+unrelated questions brought anything back. The set is small, English, and the
+defaults were chosen on it, so measure your own.
 
 ## Choosing knobs
 

@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 392 tests
+python -m pytest -q               # 406 tests
 ```
 
 ### As a Claude Code plugin
@@ -327,10 +327,10 @@ cover English, Chinese, Spanish, Arabic, Hindi, Urdu and Persian.
 
 ## Honest scope
 
-- Archive search is lexical (idf over words, CJK bigrams), not semantic. A
-  paraphrase that shares no rare word with the evidence will not trigger
-  re-admission; give the model `archive_search` for those cases. A pluggable
-  embedding retriever is on the [roadmap](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md).
+- Archive search matches words, not meaning. A question that shares no rare
+  word with the evidence will not bring it back, unless you pass your own
+  embedding function:
+  [searching by meaning](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#searching-by-meaning-optional).
 - `estimate_tokens` is a character-based estimator. Calibrate it against
   your provider with `calibrate_token_counter()`, or pass your own counter.
 - On short sessions with strong provider caching, full history is often the

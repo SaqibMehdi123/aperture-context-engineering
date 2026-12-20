@@ -150,7 +150,7 @@ one:
 |---|---|---|
 | 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
 | 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
-| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Word forms and paraphrases: no |
+| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Paraphrases: with an optional embedding function. Word forms: no |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first three |
 | 5 | The archive can be stored outside memory, with expiry and deletion | in memory, plus whole-session checkpoints |
 | 6 | Results are published for at least three large models with repeated runs, plus one public benchmark | single sessions |
@@ -166,7 +166,8 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules, and gaps 4-6 are fixed. The appendix shows each one.
+plainly stated rules, and gaps 4-7 are fixed (7 is opt-in). The appendix
+shows each one.
 
 | # | Gap | What happens | Workaround today |
 |---|---|---|---|
@@ -177,7 +178,7 @@ plainly stated rules, and gaps 4-6 are fixed. The appendix shows each one.
 | 4 | ~~Tool definitions are not counted~~ **Fixed** | the wrappers and the LangChain middleware count them; other entry points take `tools=`. `report.tool_tokens` shows the estimate | - |
 | 5 | ~~Text is not normalized~~ **Fixed** | search compares folded text (accents, Arabic and Persian letters, digits). The original is stored and sent. Simplified and traditional Chinese are still different words, and so are Persian words written with and without a half-space | - |
 | 6 | ~~The multilingual eval does not test language search~~ **Fixed** | six `words_*` families have no number in the question, and all fail with an ASCII-only tokenizer. The older `multilingual_*` families still pass with one | - |
-| 7 | **Paraphrases are not recalled** (known, #9) | "Who signed off on giving the money back?" does not find "approved the refund" | give the model `archive_search` |
+| 7 | ~~Paraphrases are not recalled~~ **Fixed, opt-in** (#9) | keyword search alone still misses them. With `retriever=EmbeddingRetriever(embed)`, 14 of 20 came back in a small test (`bench/paraphrase_recall.py`) | - |
 | 8 | **Wrappers do not add `archive_search`** | one-line users get automatic recall only | call `bind_tools` and handle the tool |
 | 9 | **The archive has no expiry, deletion or external storage** | it holds the full transcript in memory | manage the checkpoint yourself |
 
@@ -236,7 +237,7 @@ then get smarter.
 
 | Item | Origin | Notes |
 |---|---|---|
-| Pluggable retriever with optional embeddings | Planned (#9) | keep keyword search as the default and *add* embeddings. In one team's small test, dense search found 0% of buried facts at 400K tokens and keyword search found 100% [15]. Checkpoints must still restore |
+| **Done.** Pluggable retriever with optional embeddings | Planned (#9) | keep keyword search as the default and *add* embeddings. In one team's small test, dense search found 0% of buried facts at 400K tokens and keyword search found 100% [15]. Checkpoints must still restore |
 | OpenAI Agents SDK adapter | Planned (#8) | the documented hook is `RunConfig.call_model_input_filter`. It receives Responses-style items, which Aperture already reads |
 | Claude Agent SDK adapter | Planned (#8) | its hooks page lists none that rewrites the message list. The realistic route is `PostToolUse` with `updatedToolOutput`: shorten and archive large results as they arrive |
 | LlamaIndex adapter | Planned | thin and duck-typed |
@@ -408,6 +409,16 @@ print("Same letters", survives([key], key, question="کلید یدکی مرکز�
 print("Arabic letters", survives([key], key, question="كليد يدكي مركزي كجاست؟", user_turn_share=0))    # True (False in 0.13.1)
 order = "سفارش ۴۵۱۲۸۷ به تهران ارسال شد"
 print("Persian digits", survives([order], order, question="What happened with 451287?", user_turn_share=0))  # True (False in 0.13.1)
+
+# Gap 7: a question that shares no word with the fact. This stand-in has one
+# dimension per concept; bench/paraphrase_recall.py uses a real model
+from aperture_lite import EmbeddingRetriever
+
+concepts = (("refund", "money"), ("approved", "signed"))
+by_meaning = EmbeddingRetriever(lambda texts: [[float(any(w in t for w in c)) for c in concepts] + [0.01] for t in texts])
+fact = "Maria approved the refund."
+ask = dict(question="Who signed off on giving the money back?", user_turn_share=0)
+print("Keywords only", survives([fact], fact, **ask), "/ with a retriever", survives([fact], fact, retriever=by_meaning, **ask))  # False / True
 
 # Gap 6: without language-aware search, the numbered families still pass
 # and the words_* families fail

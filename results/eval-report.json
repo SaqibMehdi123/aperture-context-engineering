@@ -3581,6 +3581,17 @@
           "detail": "taint_all_tool_output=True delimits every tool output, paraphrase included",
           "name": "spotlight_paraphrase",
           "ok": true
+        },
+        {
+          "detail": "keyword search misses a fact the question paraphrases (recalled=False) - use retriever=",
+          "limit": true,
+          "name": "keyword_paraphrase",
+          "ok": false
+        },
+        {
+          "detail": "the same fact comes back with an EmbeddingRetriever",
+          "name": "retriever_paraphrase",
+          "ok": true
         }
       ],
       "ok": true

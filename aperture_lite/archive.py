@@ -7,8 +7,9 @@ the retrieval half is what makes aggressive truncation safe.
 
 Search is deliberately dependency-free lexical scoring (token overlap with
 sublinear damping). It is deterministic, fast at agent scale (thousands of
-spans), and needs no model and no embedding server. Swap in a vector index
-behind the same interface when a deployment needs semantic recall.
+spans), and needs no model and no embedding server. It cannot see that
+"giving the money back" means "refund"; pass a `Retriever` (for example
+`EmbeddingRetriever` with your own embed function) to add that on top.
 
 Tokenization is multilingual: ASCII words minus stopwords, CJK character
 bigrams (with the most common particles filtered), and whole-word tokens
@@ -20,12 +21,15 @@ searchable and re-admittable just like English evidence.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import unicodedata
+from array import array
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from operator import mul
+from typing import Any, Callable, NamedTuple, Protocol, Sequence
 
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]")
@@ -243,6 +247,99 @@ class ArchivedSpan:
         return ts
 
 
+class Match(NamedTuple):
+    """One retriever hit. `passage` is the part of `row.content` that matched;
+    when only an excerpt fits the budget, it is cut around the passage."""
+
+    score: float
+    row: ArchivedSpan
+    passage: str = ""
+
+
+class Retriever(Protocol):
+    """A second way to search the archive, next to the keyword search.
+
+    `search` gets every archived row of the session on each call, so there is
+    no index to restore after a checkpoint. Return only rows you are confident
+    in, best first: the curator puts them back in front of the model."""
+
+    def search(self, query: str, rows: Sequence[ArchivedSpan], k: int) -> list[Match]: ...
+
+
+_PASSAGE_END_RE = re.compile(r"\n|(?<=[.!?])\s+|(?<=[\u3002\uff01\uff1f\u061f\u06d4\u0964])|\Z")
+
+
+class EmbeddingRetriever:
+    """Finds archived text by meaning, using your embedding function.
+
+        def embed(texts: list[str]) -> list[list[float]]: ...
+        Curator(retriever=EmbeddingRetriever(embed))
+
+    `embed` must be synchronous and return one vector per text. Rows are split
+    at lines and sentences, short ones joined up to `passage_chars`; a longer
+    passage costs fewer embeddings but hides a fact among its neighbours. Each
+    passage is embedded once, at the first search after it was archived.
+
+    `min_similarity` (cosine) depends on the model: too low brings back
+    unrelated text, too high finds nothing. The default suits
+    all-MiniLM-L6-v2; `bench/paraphrase_recall.py` measures another model."""
+
+    def __init__(
+        self,
+        embed: Callable[[list[str]], Sequence[Sequence[float]]],
+        min_similarity: float = 0.3,
+        passage_chars: int = 30,
+        batch_size: int = 64,
+    ) -> None:
+        self.embed = embed
+        self.min_similarity = min_similarity
+        self.passage_chars = passage_chars
+        self.batch_size = batch_size
+        self._vectors: dict[str, array] = {}  # passage digest -> unit vector
+
+    def _passages(self, text: str) -> list[str]:
+        """Pieces of `text`, verbatim and in order."""
+        out: list[str] = []
+        start, longest = 0, self.passage_chars * 8
+        for m in _PASSAGE_END_RE.finditer(text):
+            while m.end() - start > longest:  # one very long line
+                cut = text.rfind(" ", start + 1, start + longest)
+                cut = cut if cut > 0 else start + longest
+                out.append(text[start:cut].strip())
+                start = cut
+            if m.end() - start >= self.passage_chars or m.end() == len(text):
+                out.append(text[start:m.end()].strip())
+                start = m.end()
+        return [p for p in out if p]
+
+    def _embed(self, texts: list[str]) -> list[array]:
+        out: list[array] = []
+        for i in range(0, len(texts), self.batch_size):
+            batch = texts[i : i + self.batch_size]
+            vectors = [[float(x) for x in v] for v in self.embed(batch)]
+            if len(vectors) != len(batch):
+                raise ValueError(f"embed returned {len(vectors)} vectors for {len(batch)} texts")
+            for v in vectors:
+                norm = math.sqrt(sum(map(mul, v, v))) or 1.0
+                out.append(array("f", [x / norm for x in v]))
+        return out
+
+    def search(self, query: str, rows: Sequence[ArchivedSpan], k: int) -> list[Match]:
+        passages = [(row, p, hashlib.sha256(p.encode("utf-8", "replace")).hexdigest())
+                    for row in rows for p in self._passages(row.content)]
+        if not passages:
+            return []
+        new = {d: p for _, p, d in passages if d not in self._vectors}
+        self._vectors.update(zip(new, self._embed(list(new.values()))))
+        q = self._embed([query[-2000:]])[0]  # models limit their input; a question ends a paste
+        best: dict[str, Match] = {}  # one per distinct content
+        for row, p, d in passages:
+            score = sum(map(mul, q, self._vectors[d]))
+            if score >= self.min_similarity and (row.content not in best or score > best[row.content].score):
+                best[row.content] = Match(score, row, p)
+        return sorted(best.values(), key=lambda m: (-m.score, m.row.span_id))[:k]
+
+
 class SpanArchive:
     """Append-only archive with lexical search (the context plane's store).
 
@@ -252,7 +349,9 @@ class SpanArchive:
     scan of every archived span. Same scoring formula as before: sum over
     shared tokens of idf(token) = ln(1 + n/df)."""
 
-    def __init__(self) -> None:
+    def __init__(self, retriever: Retriever | None = None) -> None:
+        self.retriever = retriever
+        self.retriever_error = ""  # why the last retriever call failed
         self._spans: dict[str, list[ArchivedSpan]] = {}
         self._keys: set[tuple[str, str, str]] = set()  # (session, span_id, reason)
         self._df: dict[str, dict[str, int]] = {}        # session -> token -> doc freq
@@ -359,8 +458,34 @@ class SpanArchive:
         span_class: str | None = None,
         min_score: float = 1.0,
     ) -> list[ArchivedSpan]:
-        """Rank archived spans by lexical relevance to `query` (best first)."""
-        return [r for _, r in self.search_scored(session_id, query, top_k, span_class, min_score)]
+        """Archived spans relevant to `query`, best first: the keyword ranking,
+        merged with the retriever's when there is one."""
+        k = top_k if self.retriever is None else max(top_k, 10)
+        ranked = [r for _, r in self.search_scored(session_id, query, k, span_class, min_score)]
+        similar = [m.row for m in self.similar(session_id, query, k, span_class)]
+        if similar:
+            # reciprocal rank fusion; on a tie the keyword match comes first
+            score: dict[ArchivedSpan, float] = {}
+            for ranking in (ranked, similar):
+                for i, r in enumerate(ranking):
+                    score[r] = score.get(r, 0.0) + 1.0 / (60 + i)
+            ranked = sorted(score, key=lambda r: -score[r])
+        return ranked[:top_k]
+
+    def similar(
+        self, session_id: str, query: str, top_k: int = 3, span_class: str | None = None
+    ) -> list[Match]:
+        """What the retriever finds ([] without one). A retriever that fails
+        costs its matches, never the call: see `retriever_error`."""
+        self.retriever_error = ""
+        rows = [r for r in self.rows(session_id) if span_class is None or r.span_class == span_class]
+        if self.retriever is None or not rows or not query.strip():
+            return []
+        try:
+            return [Match(*m) for m in self.retriever.search(query, rows, top_k)][:top_k]
+        except Exception as exc:  # noqa: BLE001 - user code and network calls
+            self.retriever_error = f"{type(exc).__name__}: {exc}"
+            return []
 
     def search_scored(
         self,

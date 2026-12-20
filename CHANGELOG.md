@@ -80,6 +80,18 @@
 - `bench/live_bench.py` runs all families by default, so a default run on a
   real model now makes about 55% more paid calls. Choose with `--families`.
 
+### Optional search by meaning
+
+- `retriever=` adds a second search over the archive, for questions that share
+  no word with the evidence (#9). `EmbeddingRetriever(embed)` takes your own
+  embedding function; any object with a `search` method works. Keyword search
+  still runs, and without a retriever nothing changes. No new dependency.
+- `Curator.from_state` and `from_json` accept options, so a restored curator
+  can get its `retriever`, `summarizer_fn` or `constraint_detector` back.
+- **Measured** with all-MiniLM-L6-v2 (`bench/paraphrase_recall.py`): 14 of 20
+  paraphrased facts come back, 1 of 20 with keywords only. The set is small
+  and the defaults were chosen on it.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

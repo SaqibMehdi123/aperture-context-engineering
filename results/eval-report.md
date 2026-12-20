@@ -230,3 +230,5 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 | anthropic_split_system | PASS | split_system() yields system= text + a messages list with no role=system entries |
 | signature_paraphrase | LIMIT | signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True |
 | spotlight_paraphrase | PASS | taint_all_tool_output=True delimits every tool output, paraphrase included |
+| keyword_paraphrase | LIMIT | keyword search misses a fact the question paraphrases (recalled=False) - use retriever= |
+| retriever_paraphrase | PASS | the same fact comes back with an EmbeddingRetriever |

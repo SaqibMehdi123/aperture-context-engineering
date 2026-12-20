@@ -58,7 +58,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SKILL_ROOT))
 
 from aperture_lite.adapters import curate_messages as _cm  # noqa: E402
-from aperture_lite.archive import SpanArchive  # noqa: E402
+from aperture_lite.archive import EmbeddingRetriever, SpanArchive  # noqa: E402
 from aperture_lite.emit import has_orphan_tool_message, validate_messages  # noqa: E402
 from aperture_lite.engine import (  # noqa: E402
     INJECTION_MARKER,
@@ -1348,6 +1348,25 @@ def _v09_checks(check, out: dict) -> None:
     sp.prepare()
     check("spotlight_paraphrase", INJECTION_MARKER in json.dumps(sp.context_messages()),
           "taint_all_tool_output=True delimits every tool output, paraphrase included")
+
+    # 14. a question that shares no word with the evidence: keyword search
+    # misses it (LIMIT); a retriever finds it (stand-in embedding, one
+    # dimension per concept; bench/paraphrase_recall.py runs a real model)
+    fact = "Maria approved the refund for the Henderson account."
+    msgs = [{"role": "user", "content": "Read the files."}, {"role": "tool", "tool_call_id": "f", "content": fact}]
+    for i in range(30):
+        msgs += [{"role": "assistant", "content": f"Next is part {i}."},
+                 {"role": "tool", "tool_call_id": f"t{i}", "content": f"log line {i} ok\n" * 30}]
+    msgs.append({"role": "user", "content": "Who signed off on giving the money back?"})
+    concepts = (("refund", "money"), ("approved", "signed"))
+    stand_in = EmbeddingRetriever(
+        lambda texts: [[float(any(w in t for w in c)) for c in concepts] + [0.01] for t in texts])
+    recalled = [fact in json.dumps(_cm(msgs, token_budget=1500, retriever=r)[0]) for r in (None, stand_in)]
+    out["checks"].append({
+        "name": "keyword_paraphrase", "ok": False, "limit": True,
+        "detail": f"keyword search misses a fact the question paraphrases (recalled={recalled[0]}) - use retriever=",
+    })
+    check("retriever_paraphrase", recalled[1], "the same fact comes back with an EmbeddingRetriever")
 
 
 def build_cost_check(cost_logs: dict[tuple[str, str], list[list[str]]]) -> dict:
