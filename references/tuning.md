@@ -99,7 +99,9 @@ CJK ~1). How far off it is depends on the content. Against OpenAI's
 | 1.0 | 0.95 | 1.2 | 1.5 | 1.8 | 0.6 | 0.45 | 0.75 |
 
 So an agent that reads logs or JSON can go well over a budget meant in real
-tokens, and Claude and Gemini count differently again. Fit the estimator to
+tokens, and Claude and Gemini count differently again. (If that goes past the
+model's limit, the wrappers and `aperture_middleware` retry once at a smaller
+budget: see `overflows` in the [integration guide](integration.md).) Fit the estimator to
 your own transcripts, once at process start and before creating curators: the
 counter is process-wide, and spans cache their counts.
 

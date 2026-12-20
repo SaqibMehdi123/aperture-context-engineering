@@ -79,6 +79,17 @@ r = client.aperture.last_report     # savings_frac, over_budget, failed_open, er
   - If you already pass a tool named `archive_search`, the wrapper leaves it
     to you. `bind_tools(client.aperture.curator.curator)` gives you the
     handler.
+- If the provider rejects a request as too long, the wrapper curates again at
+  a smaller budget and sends once more. Token counts are estimates, so this
+  can happen when `token_budget` is close to the model's limit.
+  - The new budget comes from the sizes in the error message when it has them,
+    with a 10% margin, or 70% of what was sent when it does not. It stays in
+    place for the rest of the conversation.
+  - `client.aperture.overflows` lists each retry with the error and the budget
+    before and after. A warning is logged on the `aperture_lite` logger.
+  - A second overflow error, a rate limit (429) or any other error is raised
+    to you. Streamed Anthropic requests are not retried.
+  - `aperture_middleware` does the same for LangChain agents (`mw.overflows`).
 
 ## Pattern 1: OpenAI-style messages loop (the most common shape)
 
