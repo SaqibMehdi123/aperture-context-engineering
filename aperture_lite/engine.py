@@ -57,7 +57,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
-from aperture_lite.archive import SpanArchive, fold, tokenize
+from aperture_lite.archive import Retriever, SpanArchive, fold, tokenize
 from aperture_lite.rules import ends_with_question, find_rule_changes, find_rules, looks_like_constraint, rule_strength
 from aperture_lite.trace import SurvivalProbes, TraceLedger
 
@@ -1300,6 +1300,7 @@ class Curator:
         rule_share: float = 0.2,
         constraint_detector: Callable[[str], Iterable[str]] | None = None,
         user_turn_share: float = 0.1,
+        retriever: Retriever | None = None,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1365,6 +1366,10 @@ class Curator:
         self.protected = protected_classes or ProtectedClasses()
         self.guardrail = Guardrail(self.protected)
         self.archive = archive if archive is not None else SpanArchive()
+        # v0.14: a second search over the archive, for questions that share no
+        # word with the evidence (see archive.EmbeddingRetriever)
+        if retriever is not None:
+            self.archive.retriever = retriever
         self.owns_archive = archive is None
         self.ledger = ledger if ledger is not None else TraceLedger()
         self.auto_readmit = auto_readmit
@@ -2459,7 +2464,7 @@ class Curator:
                     continue
                 window_words |= s.token_set()
             missing_words = q_tokens - window_words
-            if not missing_words:
+            if not missing_words and self.archive.retriever is None:
                 return []
         hits = self.archive.search_scored(
             self.session_id, query, top_k=max(8, self.readmit_top_k * 4)
@@ -2497,16 +2502,15 @@ class Curator:
             accepted = bool(strong_overlap) or (carries_ref and score >= _STRONG_MATCH) or anchor
             if not accepted:
                 continue
-            if any(
-                s.content == h.content or h.content in json.loads(s.meta.get("user_note", "[]"))
-                for s in self.window.spans
-            ):
+            if self._in_window(h.content):
                 continue  # already re-admitted earlier, or kept in the note
             evidence_first = 0 if h.span_class in (SPAN_TOOL_RESULT, SPAN_FACT) else 1
             candidates.append(
                 (-len(strong_overlap), -score, evidence_first, h.span_id, h, strong_overlap)
             )
         candidates.sort(key=lambda c: (c[0], c[1], c[2], c[3]))
+        found = [(h, overlap, "") for _, _, _, _, h, overlap in candidates]
+        found = self._add_similar(query, found)
         ingested: list[dict[str, Any]] = []
         sticky_until = self.window.step + self.sticky_steps
         # v0.13.1: re-admitted evidence must fit the room the budget has
@@ -2514,7 +2518,7 @@ class Curator:
         # comes back as an excerpt around the matched references.
         room = self.window.token_budget - self.window.total_tokens()
         match_terms = refs | missing | (missing_words or set())
-        for _, _, _, _, h, overlap in candidates[: self.readmit_top_k]:
+        for h, overlap, passage in found[: self.readmit_top_k]:
             cls = h.span_class if h.span_class != SPAN_SYSTEM else SPAN_TOOL_RESULT
             envelope = READMIT_ENVELOPE.format(cls=cls, step=h.dropped_at_step)
             if cls == SPAN_TOOL_RESULT and (
@@ -2526,7 +2530,7 @@ class Curator:
             excerpted = False
             if estimate_tokens(content) > avail:
                 folded = fold(h.content)
-                terms = {t for t in match_terms if t in folded}
+                terms = tokenize(passage) or {t for t in match_terms if t in folded}
                 content = readmit_excerpt(
                     h.content, terms, avail,
                     note=f"[excerpt of an archived {estimate_tokens(h.content)}-token "
@@ -2583,6 +2587,39 @@ class Curator:
                 }
             )
         return ingested
+
+    def _in_window(self, content: str) -> bool:
+        """Is `content` still a whole span, or a kept user turn?"""
+        return any(
+            s.content == content or content in json.loads(s.meta.get("user_note", "[]"))
+            for s in self.window.spans
+        )
+
+    def _add_similar(self, query: str, found: list[tuple[Any, set[str], str]]) -> list[tuple[Any, set[str], str]]:
+        """Merge the retriever's matches into the keyword matches `found`
+        (row, references covered, matched passage). The two alternate, keyword
+        first, so a weak word match cannot take every place."""
+        matches = self.archive.similar(self.session_id, query, top_k=max(8, self.readmit_top_k * 4))
+        if self.archive.retriever_error:
+            self.ledger.record({
+                "event": "retriever_error",
+                "session": self.session_id,
+                "step": self._step,
+                "error": self.archive.retriever_error,
+                "note": "the keyword search still ran",
+            })
+        known = {h.content for h, _, _ in found}
+        similar = [
+            (m.row, set(), m.passage) for m in matches
+            if m.row.content not in known and not self._in_window(m.row.content)
+            # an excerpt in the window may still show the passage
+            and not (m.passage and any(m.passage in s.content for s in self.window.spans
+                                       if s.span_id != self._pending_query_id))
+        ]
+        merged: list[tuple[Any, set[str], str]] = []
+        for i in range(max(len(found), len(similar))):
+            merged += found[i : i + 1] + similar[i : i + 1]
+        return merged
 
     def _readmit_insert_index(self) -> int:
         """v0.9: re-admitted evidence goes right BEFORE the pending question
@@ -2818,14 +2855,18 @@ class Curator:
         return json.dumps(self.to_state(), ensure_ascii=False)
 
     @classmethod
-    def from_state(cls, state: dict[str, Any]) -> "Curator":
-        """Restore a curator serialized by `to_state()` (D6)."""
+    def from_state(cls, state: dict[str, Any], **options: Any) -> "Curator":
+        """Restore a curator serialized by `to_state()` (D6).
+
+        Functions and objects are not part of a checkpoint. Pass them again as
+        `options`: `retriever`, `summarizer_fn`, `constraint_detector`,
+        `ledger`, or any other `Curator` argument to override."""
         from dataclasses import asdict  # noqa: F401  (symmetry with to_state)
         from aperture_lite.archive import ArchivedSpan
 
         if state.get("format") != "aperture-curator-state":
             raise ValueError("not an aperture-curator-state document")
-        cfg = {k: v for k, v in state["config"].items()}
+        cfg = {**state["config"], **options}
         ap = cls(**cfg)
         ap.window.step = state["window"]["step"]
         ap.window.spans = [Span(**s) for s in state["window"]["spans"]]
@@ -2861,9 +2902,9 @@ class Curator:
         return ap
 
     @classmethod
-    def from_json(cls, text: str) -> "Curator":
-        """Restore from a `to_json()` string (D6)."""
-        return cls.from_state(json.loads(text))
+    def from_json(cls, text: str, **options: Any) -> "Curator":
+        """Restore from a `to_json()` string (D6); `options` as in `from_state`."""
+        return cls.from_state(json.loads(text), **options)
 
     # -- cache-aware cost model (B2) ------------------------------------------
     def cost_estimate(

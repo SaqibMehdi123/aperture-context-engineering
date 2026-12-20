@@ -16,9 +16,6 @@ Items marked **good first issue** are scoped for a first PR.
 
 ## Next (0.11)
 
-- **Pluggable retriever for the drop archive.** The default stays lexical
-  BM25-style with no dependencies. Add an optional embedding backend behind
-  a small protocol, so `search_archive` can find paraphrases.
 - **Framework middleware**, each a thin, duck-typed adapter with a test that
   uses a fake framework object:
   - LangGraph (`pre_model_hook` / message reducer)
