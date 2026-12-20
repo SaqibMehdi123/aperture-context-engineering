@@ -623,8 +623,6 @@ def op_keep_recent(
     pinned/protected/sticky spans are never counted or dropped):
 
     - `keep_n`: at most N recent droppable spans survive the count cap.
-      The pending question ages out under this cap too, once keep_n newer
-      droppable spans exist (it stays recoverable from the archive).
     - `tail_share`: at most this fraction of the token budget as droppable
       tokens. A span-count cap alone can hide three 400-token tool results
       inside "keep 6" and never actually shrink the window.
@@ -633,10 +631,9 @@ def op_keep_recent(
       `low_water - head_tokens` here so one compaction cuts deep instead
       of trimming a little every step (B2: a window that shifts every
       turn destroys the provider prompt cache).
-    - `protect_ids`: the pending question is NEVER shed by the token cap,
-      however bulky - the model must receive the turn it is answering. A
-      giant pasted log survives whole and trips the over-budget alert
-      instead of silently vanishing.
+    - `protect_ids`: the pending question is never shed, however many tool
+      steps it takes - the model must receive the turn it is working on. Only
+      one that takes more than half the budget ages out under the count cap.
     - `spare_oversized`: spans larger than this many tokens are exempt
       from the token cap so the elide operator can shrink them to
       head+tail excerpts afterwards (a recent 3,000-token tool output is
@@ -655,7 +652,8 @@ def op_keep_recent(
     drop_ids: set[str] = set()
     overflow: list[Span] = []
     if keep_n < len(tail):
-        overflow = list(tail[: len(tail) - keep_n])
+        overflow = [s for s in tail[: len(tail) - keep_n]
+                    if s.span_id not in protect or 2 * s.tokens > window.token_budget]
         drop_ids |= {s.span_id for s in overflow}
 
     # token cap: shed oldest-first among the sheddable (pending question and
@@ -712,6 +710,10 @@ def op_keep_recent(
         cache_head_unchanged=True,
         probe_targets=probe_targets,
     )
+
+
+# the most of the budget that evidence may hold through a tool loop
+_LOOP_EVIDENCE_SHARE = 0.2
 
 
 def _unread_results(window: Window) -> set[str]:
@@ -1710,7 +1712,8 @@ class Curator:
         for s in reversed(self.window.spans):
             is_note = "user_note" in s.meta
             turns = json.loads(s.meta["user_note"]) if is_note else (
-                [_user_words(s)] if s.span_class == SPAN_CONVERSATION and s.tokens <= 2 * _SHORT_TURN_TOKENS else [])
+                [_user_words(s)] if s.span_class == SPAN_CONVERSATION and s.tokens <= 2 * _SHORT_TURN_TOKENS
+                and s.meta.get("re_admitted") != "true" else [])  # restored text is old, not a newer turn
             fresh: list[str] = []
             for t in reversed(turns):
                 words = tokenize(t)
@@ -1888,12 +1891,15 @@ class Curator:
         high_water = int(self.window.token_budget * self.compact_high)
         low_water = int(self.window.token_budget * self.compact_low)
         compaction_due = used >= high_water or used > self.window.token_budget
+        self._hold_evidence()
         # the pending question is never a drop/elide victim, however bulky
         protect_ids = {self._pending_query_id} if self._pending_query_id else set()
         dropped_all: list[dict[str, Any]] = []
+        elided_all: list[dict[str, Any]] = []
         if compaction_due:
             # results cleared earlier say nothing: their calls make room first
             dropped_all.extend(self._shed_native_pairs(low_water, protect_ids))
+            elided_all.extend(self._shorten_question())
             plan = self.selector.select(self.window)
             head_tokens = sum(
                 s.tokens
@@ -1920,7 +1926,6 @@ class Curator:
             """What the model has not read stays whole if the cut made room."""
             return unread if self.window.total_tokens() < high_water else set()
 
-        elided_all: list[dict[str, Any]] = []
         vetoed_all: list[str] = []
         head_before = self.window.head_fingerprint()
 
@@ -2030,7 +2035,9 @@ class Curator:
             rules_omitted = self._fit_rules()
             self._fit_user_turns()
 
-        re_admitted = self._re_admit() if self.auto_readmit else []
+        # a tool loop can outlive the evidence for the question it works on
+        again = bool(dropped_all or summarized_all) and self._readmit_tried_for == self._pending_query_id
+        re_admitted = self._re_admit(again) if self.auto_readmit else []
 
         probes = {p.name: p.passed for p in self.probes.run(self.window.spans)}
         failed = [n for n, ok in probes.items() if not ok]
@@ -2438,7 +2445,18 @@ class Curator:
             return ""
         return candidates[ordinal - 1][1]
 
-    def _re_admit(self) -> list[dict[str, Any]]:
+    def _hold_evidence(self) -> None:
+        """Evidence restored for the pending question stays until the next
+        question, if it is small: a tool loop can take any number of steps."""
+        if self._pending_query_id is None:
+            return
+        limit = int(self.window.token_budget * _LOOP_EVIDENCE_SHARE)
+        until = str(self.window.step + self.sticky_steps)
+        for i, s in enumerate(self.window.spans):
+            if s.meta.get("readmit_for") == self._pending_query_id and s.tokens <= limit and self.sticky_steps > 0:
+                self.window.spans[i] = replace(s, meta={**s.meta, "sticky_until": until})
+
+    def _re_admit(self, again: bool = False) -> list[dict[str, Any]]:
         """Search the archive for evidence the pending question references.
 
         Three triggers (any fires the search):
@@ -2460,11 +2478,15 @@ class Curator:
         Tool/fact evidence wins tie-breaks. Re-admitted spans are sticky for
         `sticky_steps` steps so follow-up turns do not drop-and-recall the
         same fact in a loop. This is what makes truncation safe when the
-        model won't admit ignorance - the measured live failure mode."""
+        model won't admit ignorance - the measured live failure mode.
+
+        `again`: a cut came while the same question is still being worked on.
+        The bar is higher and the share smaller then: a task's own words match
+        the log files it reads, and those must not come back at every cut."""
         query = self._pending_query
         if not query:
             return []
-        if self._pending_query_id == self._readmit_tried_for:
+        if self._pending_query_id == self._readmit_tried_for and not again:
             return []  # this turn was already served; sticky spans carry it
         self._readmit_tried_for = self._pending_query_id
         # T10/perf + semantics: re-admission is for QUESTIONS - a turn that
@@ -2541,7 +2563,7 @@ class Curator:
             # lexical score is NOT enough - fact-dense sessions would
             # re-admit near-duplicate facts forever.
             carries_ref = bool(refs & h_refs)
-            accepted = bool(strong_overlap) or (carries_ref and score >= _STRONG_MATCH) or anchor
+            accepted = bool(strong_overlap) or (carries_ref and score >= _STRONG_MATCH and not again) or anchor
             if not accepted:
                 continue
             if self._in_window(h.content):
@@ -2559,6 +2581,9 @@ class Curator:
         # left (its provenance envelope included); a span larger than that
         # comes back as an excerpt around the matched references.
         room = self.window.token_budget - self.window.total_tokens()
+        if again:
+            held = sum(s.tokens for s in self.window.spans if s.meta.get("readmit_for") == self._pending_query_id)
+            room = min(room, int(self.window.token_budget * _LOOP_EVIDENCE_SHARE) - held)
         match_terms = refs | missing | (missing_words or set())
         for h, overlap, passage in found[: self.readmit_top_k]:
             cls = h.span_class if h.span_class != SPAN_SYSTEM else SPAN_TOOL_RESULT
@@ -2611,11 +2636,12 @@ class Curator:
                     "dropped_at_step": str(h.dropped_at_step),
                     "sticky_until": str(sticky_until),
                     "readmit_of": h.span_id,
+                    "readmit_for": str(self._pending_query_id),
                     **({"excerpt": "true"} if excerpted else {}),
                 },
             )
             self.window.spans.pop()
-            self.window.spans.insert(self._readmit_insert_index(), span)
+            self.window.spans.insert(self._readmit_insert_index(again), span)
             room -= span.tokens
             ingested.append(
                 {
@@ -2663,20 +2689,22 @@ class Curator:
             merged += found[i : i + 1] + similar[i : i + 1]
         return merged
 
-    def _readmit_insert_index(self) -> int:
+    def _readmit_insert_index(self, prefix_broken: bool = False) -> int:
         """v0.9: re-admitted evidence goes right BEFORE the pending question
         (evidence, then the question it answers), so the question stays the
         model's last instruction. If the question was already sent in an
         earlier call, inserting before it would break the cached prefix -
-        then the evidence is appended instead."""
+        then the evidence is appended instead, unless a cut has just broken
+        the prefix anyway."""
         qid = self._pending_query_id
         idx = len(self.window.spans)
-        if qid is not None and not (
+        if qid is not None and (prefix_broken or not (
             self._prev_span_ids and any(pid == qid for pid, _ in self._prev_span_ids)
-        ):
+        )):
             for i, s in enumerate(self.window.spans):
                 if s.span_id == qid:
-                    idx = i
+                    # the task statement stays the first message
+                    idx = i + (prefix_broken and qid == self._first_user_id)
                     break
         return self._outside_tool_group(idx)
 
@@ -2709,18 +2737,53 @@ class Curator:
                 continue
             old = json.loads(s.meta["raw_msg"])
             new = _shorten_native(old, shorten)
-            if new == old:
-                continue
-            self.archive.put(self.session_id, s, "elided (full content archived)", self.window.step)
-            raw, text = json.dumps(new, ensure_ascii=False, sort_keys=True), _native_text(new)
-            spans[i] = replace(
-                s, content=text,
-                extra_tokens=s.extra_tokens - _raw_overhead(s.meta["raw_msg"], s.content) + _raw_overhead(raw, text),
-                meta={**s.meta, "raw_msg": raw, "elided": "true"},
-            )
-            out.append({"span_id": s.span_id, "class": s.span_class,
-                        "bytes_before": s.bytes, "bytes_after": spans[i].bytes})
+            if new != old:
+                out.append(self._replace_text(i, _native_text(new), new))
         return out
+
+    def _replace_text(self, i: int, text: str, message: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Give span i a shortened text (and provider-native message), with
+        the full original archived."""
+        s = self.window.spans[i]
+        self.archive.put(self.session_id, s, "elided (full content archived)", self.window.step)
+        extra, meta = s.extra_tokens, {**s.meta, "elided": "true"}
+        if message is not None:
+            meta["raw_msg"] = json.dumps(message, ensure_ascii=False, sort_keys=True)
+            extra += _raw_overhead(meta["raw_msg"], text) - _raw_overhead(s.meta["raw_msg"], s.content)
+        new = self.window.spans[i] = replace(s, content=text, extra_tokens=extra, meta=meta)
+        return {"span_id": s.span_id, "class": s.span_class, "bytes_before": s.bytes, "bytes_after": new.bytes}
+
+    def _shorten_question(self) -> list[dict[str, Any]]:
+        """The question stays through the tool loop that works on it. Once the
+        model has read it, a very long one (a pasted file) stays as its start,
+        the rules in it and its end."""
+        spans = self.window.spans
+        i = next((i for i, s in enumerate(spans) if s.span_id == self._pending_query_id), None)
+        if i is None or not any(s.span_class == SPAN_ASSISTANT for s in spans[i + 1:]):
+            return []
+        s = spans[i]
+        if s.pinned or s.protected or s.tokens <= int(self.window.token_budget * self.selector.elide_above_frac):
+            return []
+
+        def shorten(text: str) -> str:
+            short = _elided_text(text, keep_error_lines=self.keep_error_lines)
+            if short is None or 3 * estimate_tokens(short) > 2 * estimate_tokens(text):
+                return text
+            rules = self._rules_missing_from(short, s.meta)
+            return short + ("\n[kept from elided region]\n" + rules.rstrip() if rules else "")
+
+        message = json.loads(s.meta["raw_msg"]) if s.meta.get("raw_msg") else None
+        if message is None:
+            text = shorten(s.content)
+        else:
+            blocks = message.get("parts" if "parts" in message else "content")
+            for b in blocks if isinstance(blocks, list) else ():
+                if isinstance(b, dict) and isinstance(b.get("text"), str):
+                    b["text"] = shorten(b["text"])
+            from aperture_lite.adapters import _native_text
+
+            text = _native_text(message)
+        return [self._replace_text(i, text, message)] if text != s.content else []
 
     def _shed_native_pairs(
         self, target: int, protect_ids: set[str], keep: int | None = None

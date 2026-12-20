@@ -35,7 +35,7 @@ Every knob below is a `Curator` argument. `MessageCurator` and
 | `auto_readmit` | True | search the archive and re-admit evidence before answering |
 | `readmit_top_k` | 2 | evidence spans restored per question |
 | `readmit_anchor_score` | 3.0 | idf bar for re-admitting on rare words alone (no numeric anchor); very high disables |
-| `sticky_steps` | 4 | re-admitted evidence stays undroppable this many prepares (prevents drop/re-admit churn) |
+| `sticky_steps` | 4 | re-admitted evidence stays undroppable this many prepares (prevents drop/re-admit churn). Evidence for the question being worked on stays until the next one, within 20% of the budget |
 | `summarizer_fn` | None | optional lossy summarizer, used only when still over budget after every lossless operator |
 | `fact_pin_budget` | 16 | `facts([...])` stay pinned up to this many. Beyond it, the OLDEST declared facts are demoted: they become droppable and are archived and re-admitted like any span. `None` = pin all (unbounded); to make facts absolute, `ProtectedClasses().register(SPAN_FACT)` |
 | `keep_native_pairs` | 4 | provider-native (call, cleared-result) pairs kept once compaction is due, or fewer if the budget needs the room; older pairs are shed whole, with the call archived |

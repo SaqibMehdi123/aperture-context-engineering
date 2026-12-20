@@ -1103,13 +1103,13 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 344,
+      "dropped_spans": 352,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 121956,
+      "input_tokens": 117427,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 0,
+      "re_admissions": 10,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -1117,19 +1117,19 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.7156,
+      "savings_frac": 0.7262,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 115,
+      "dropped_spans": 155,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36980,
+      "input_tokens": 37695,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 15,
       "replies": [
         "5365",
         "4789",
@@ -1137,7 +1137,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5801,
+      "savings_frac": 0.572,
       "success_rate": 1.0
     },
     {
@@ -1443,13 +1443,13 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 344,
+      "dropped_spans": 352,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 121956,
+      "input_tokens": 117427,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 0,
+      "re_admissions": 10,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -1457,19 +1457,19 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.7156,
+      "savings_frac": 0.7262,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 115,
+      "dropped_spans": 155,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36980,
+      "input_tokens": 37695,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 15,
       "replies": [
         "5365",
         "4789",
@@ -1477,7 +1477,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5801,
+      "savings_frac": 0.572,
       "success_rate": 1.0
     },
     {
@@ -2803,13 +2803,13 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 344,
+      "dropped_spans": 352,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 121956,
+      "input_tokens": 117427,
       "model": "honest",
       "n": 5,
-      "re_admissions": 0,
+      "re_admissions": 10,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -2817,19 +2817,19 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.7156,
+      "savings_frac": 0.7262,
       "success_rate": 1.0
     },
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 115,
+      "dropped_spans": 155,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 36216,
+      "input_tokens": 36921,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 15,
       "replies": [
         "5365",
         "4789",
@@ -2837,7 +2837,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5904,
+      "savings_frac": 0.5824,
       "success_rate": 1.0
     },
     {
@@ -3143,13 +3143,13 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 344,
+      "dropped_spans": 352,
       "family": "goal_drift",
       "full_history_tokens": 428886,
-      "input_tokens": 121956,
+      "input_tokens": 117427,
       "model": "honest",
       "n": 5,
-      "re_admissions": 0,
+      "re_admissions": 10,
       "replies": [
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
@@ -3157,19 +3157,19 @@
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci",
         "I was assigned to compile the quarterly compliance report REF-Q7, and it must ci"
       ],
-      "savings_frac": 0.7156,
+      "savings_frac": 0.7262,
       "success_rate": 1.0
     },
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 115,
+      "dropped_spans": 155,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 36216,
+      "input_tokens": 36921,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 15,
       "replies": [
         "5365",
         "4789",
@@ -3177,7 +3177,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5904,
+      "savings_frac": 0.5824,
       "success_rate": 1.0
     },
     {
@@ -3441,16 +3441,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 355725.0,
-        "cost_uncached": 866123.0,
-        "delta_vs_full_cached_pct": -19.74,
+        "cost_cached_anthropic_5min": 352914.7,
+        "cost_uncached": 859054.0,
+        "delta_vs_full_cached_pct": -20.38,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 353361.2,
-        "cost_uncached": 865048.0,
-        "delta_vs_full_cached_pct": -20.28,
+        "cost_cached_anthropic_5min": 350550.9,
+        "cost_uncached": 857979.0,
+        "delta_vs_full_cached_pct": -20.91,
         "model": "realistic"
       },
       {
@@ -3476,16 +3476,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 355263.3,
-        "cost_uncached": 866670.0,
-        "delta_vs_full_cached_pct": -19.96,
+        "cost_cached_anthropic_5min": 352508.4,
+        "cost_uncached": 859591.0,
+        "delta_vs_full_cached_pct": -20.58,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 353366.0,
-        "cost_uncached": 866603.0,
-        "delta_vs_full_cached_pct": -20.39,
+        "cost_cached_anthropic_5min": 350611.1,
+        "cost_uncached": 859524.0,
+        "delta_vs_full_cached_pct": -21.01,
         "model": "honest"
       }
     ],

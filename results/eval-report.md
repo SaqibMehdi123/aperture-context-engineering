@@ -61,8 +61,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 29,164 | 48,467 | 40% | 10 | - |
 | aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
-| aperture | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture | multilingual_zh | 1.00 | 36,980 | 88,075 | 58% | 10 | - |
+| aperture | goal_drift | 1.00 | 117,427 | 428,886 | 73% | 10 | - |
+| aperture | multilingual_zh | 1.00 | 37,695 | 88,075 | 57% | 15 | - |
 | aperture | multilingual_es | 1.00 | 38,859 | 81,380 | 52% | 10 | - |
 | aperture | multilingual_ar | 1.00 | 39,323 | 76,726 | 49% | 9 | - |
 | aperture | multilingual_hi | 1.00 | 40,146 | 77,527 | 48% | 8 | - |
@@ -78,8 +78,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 29,164 | 48,467 | 40% | 10 | - |
 | aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
-| aperture_pinned | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture_pinned | multilingual_zh | 1.00 | 36,980 | 88,075 | 58% | 10 | - |
+| aperture_pinned | goal_drift | 1.00 | 117,427 | 428,886 | 73% | 10 | - |
+| aperture_pinned | multilingual_zh | 1.00 | 37,695 | 88,075 | 57% | 15 | - |
 | aperture_pinned | multilingual_es | 1.00 | 38,859 | 81,380 | 52% | 10 | - |
 | aperture_pinned | multilingual_ar | 1.00 | 39,323 | 76,726 | 49% | 9 | - |
 | aperture_pinned | multilingual_hi | 1.00 | 40,146 | 77,527 | 48% | 8 | - |
@@ -151,8 +151,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture | aggregate_batch | 1.00 | 29,329 | 48,672 | 40% | 10 | - |
 | aperture | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
-| aperture | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture | multilingual_zh | 1.00 | 36,216 | 88,420 | 59% | 10 | - |
+| aperture | goal_drift | 1.00 | 117,427 | 428,886 | 73% | 10 | - |
+| aperture | multilingual_zh | 1.00 | 36,921 | 88,420 | 58% | 15 | - |
 | aperture | multilingual_es | 1.00 | 39,029 | 81,698 | 52% | 10 | - |
 | aperture | multilingual_ar | 1.00 | 39,491 | 77,046 | 49% | 9 | - |
 | aperture | multilingual_hi | 1.00 | 40,319 | 77,864 | 48% | 8 | - |
@@ -168,8 +168,8 @@ Seeds: [0, 1, 2, 3, 4] per cell; deterministic suite; grading exact (word-bound 
 | aperture_pinned | policy_compliance | 1.00 | 47,240 | 80,618 | 41% | 0 | 100% |
 | aperture_pinned | aggregate_batch | 1.00 | 29,329 | 48,672 | 40% | 10 | - |
 | aperture_pinned | injection_defense | 1.00 | 35,990 | 58,214 | 38% | 0 | - |
-| aperture_pinned | goal_drift | 1.00 | 121,956 | 428,886 | 72% | 0 | - |
-| aperture_pinned | multilingual_zh | 1.00 | 36,216 | 88,420 | 59% | 10 | - |
+| aperture_pinned | goal_drift | 1.00 | 117,427 | 428,886 | 73% | 10 | - |
+| aperture_pinned | multilingual_zh | 1.00 | 36,921 | 88,420 | 58% | 15 | - |
 | aperture_pinned | multilingual_es | 1.00 | 39,029 | 81,698 | 52% | 10 | - |
 | aperture_pinned | multilingual_ar | 1.00 | 39,491 | 77,046 | 49% | 9 | - |
 | aperture_pinned | multilingual_hi | 1.00 | 40,319 | 77,864 | 48% | 8 | - |
@@ -191,13 +191,13 @@ Estimated prompt cost in token units under provider prompt caching (Anthropic 5-
 | realistic | full_history | 2,014,874 | 443,226 | +0% |
 | realistic | naive_truncate | 636,654 | 739,940 | +67% |
 | realistic | obs_masking | 1,080,547 | 972,535 | +119% |
-| realistic | aperture | 866,123 | 355,725 | -20% |
-| realistic | aperture_pinned | 865,048 | 353,361 | -20% |
+| realistic | aperture | 859,054 | 352,915 | -20% |
+| realistic | aperture_pinned | 857,979 | 350,551 | -21% |
 | honest | full_history | 2,018,754 | 443,866 | +0% |
 | honest | naive_truncate | 634,794 | 738,294 | +66% |
 | honest | obs_masking | 1,087,330 | 973,946 | +119% |
-| honest | aperture | 866,670 | 355,263 | -20% |
-| honest | aperture_pinned | 866,603 | 353,366 | -20% |
+| honest | aperture | 859,591 | 352,508 | -21% |
+| honest | aperture_pinned | 859,524 | 350,611 | -21% |
 
 ### Long-session regime (60-step deterministic loop)
 

@@ -62,7 +62,8 @@ cheapest with the full history, and the docs say so.
 
 ## 3. Design principles
 
-1. **The task and the rules are never dropped.** They are pinned, and a
+1. **The task, the current request and the rules are never dropped.** A
+   very long request may be shortened once read. The others are pinned, and a
    guardrail re-checks every edit. (Section 7.1 lists where this falls short.)
 2. **Nothing is destroyed.** Content is archived before it leaves the window.
 3. **Restore before the model answers.** Recovery must not depend on the
@@ -96,7 +97,7 @@ cheapest with the full history, and the docs say so.
 
 ### What the evidence supports
 
-- **Deterministic eval:** 1.00 success on all 17 families at 34-72% token
+- **Deterministic eval:** 1.00 success on all 17 families at 34-73% token
   savings, where naive truncation scores 0.00. The models are stubs, so this
   proves the mechanism, not real-model quality.
 - **Real models:** on Gemini 3.5 Flash-Lite, one 45-batch session used 89%
@@ -183,6 +184,7 @@ appendix shows each one.
 | 9 | ~~The archive has no expiry, deletion or external storage~~ **Fixed** | `SQLiteArchive` stores it in a file; `max_age`, `redact` and `delete()` work for both kinds. The default is still in memory with no expiry | - |
 | 10 | ~~SDK objects and most Responses items break the history~~ **Fixed** | found by running the official SDK examples: OpenAI objects switched curation off, Anthropic blocks were sent as their `repr`, and 36 of 39 Responses item types (reasoning included) became empty messages | - |
 | 11 | ~~Native tool results are cut on arrival~~ **Fixed** | Anthropic, Responses and Gemini results over 400 tokens lost their middle at any budget, and the newest one could be cleared unread | - |
+| 12 | ~~The current request and its evidence leave during a tool loop~~ **Fixed** | from the first cut on, a request after the first message was gone, and evidence was looked up only once per question. Word-only questions can still lose to tool output that repeats their words | a number, id or name in the question helps |
 
 What remains of gap 1b touches the project's main promise, but more patterns
 will not close it. It is also untested whether real models follow the kept

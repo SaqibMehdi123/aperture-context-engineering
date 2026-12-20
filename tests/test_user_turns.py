@@ -44,6 +44,8 @@ def test_questions_acknowledgements_and_long_turns_are_not_kept():
 
 
 def test_a_turn_repeated_with_other_numbers_is_kept_once():
+    # "read batch 30" also restores the old turn with 30 in it; that must not
+    # count as a newer turn and push the one with 60 out of the note
     out, _ = keep(session("Set the timeout to 30 seconds.", "Set the timeout to 60 seconds.", LOOSE))
     assert notes(out) == [f"{USER_NOTE_HEAD}\n- Set the timeout to 60 seconds.\n- {LOOSE}"]
 

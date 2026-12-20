@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 583 tests
+python -m pytest -q               # 634 tests
 ```
 
 ### As a Claude Code plugin
@@ -200,7 +200,7 @@ with 2 model behaviors, in 7 languages:
 | Full history (baseline) | 1.00 except injection | 0% | 100% |
 | Naive truncation | **0.00** | 48-84% | 0% |
 | Observation masking | **0.00 on aggregate, injection and the 6 word-search families** | 27-60% | 100% |
-| **Aperture** | **1.00 on all 17** | **34-72%** | **100%** |
+| **Aperture** | **1.00 on all 17** | **34-73%** | **100%** |
 
 > These are deterministic stub models. They answer when the evidence is in
 > context and make something up (or say UNKNOWN) when it is not. The suite
@@ -218,7 +218,7 @@ The suite also checks:
 Known limits are printed as `LIMIT` rows instead of being hidden. Signature
 taint, for example, misses a paraphrased injection.
 
-Why 34-72% and not a bigger number: the window stays append-only between
+Why 34-73% and not a bigger number: the window stays append-only between
 compactions so the prompt cache stays valid. Aperture trades some raw token
 savings for cache hits; `cost_estimate()` shows which regime you are in. Full
 report: [results/eval-report.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/eval-report.md).
