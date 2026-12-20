@@ -221,6 +221,126 @@
       "success_rate": 1.0
     },
     {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_zh",
+      "full_history_tokens": 132119,
+      "input_tokens": 132119,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_es",
+      "full_history_tokens": 120669,
+      "input_tokens": 120669,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_ar",
+      "full_history_tokens": 113409,
+      "input_tokens": 113409,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_hi",
+      "full_history_tokens": 113961,
+      "input_tokens": 113961,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_ur",
+      "full_history_tokens": 113822,
+      "input_tokens": 113822,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_fa",
+      "full_history_tokens": 115629,
+      "input_tokens": 115629,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
       "arm": "naive_truncate",
       "constraint_survival": null,
       "dropped_spans": 145,
@@ -438,6 +558,126 @@
         "6517"
       ],
       "savings_frac": 0.6011,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_zh",
+      "full_history_tokens": 132119,
+      "input_tokens": 42224,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6804,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_es",
+      "full_history_tokens": 120669,
+      "input_tokens": 38552,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6805,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_ar",
+      "full_history_tokens": 113409,
+      "input_tokens": 36036,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6822,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_hi",
+      "full_history_tokens": 113961,
+      "input_tokens": 36672,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6782,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_ur",
+      "full_history_tokens": 113822,
+      "input_tokens": 36461,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6797,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_fa",
+      "full_history_tokens": 115629,
+      "input_tokens": 37260,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.6778,
       "success_rate": 0.0
     },
     {
@@ -661,6 +901,126 @@
       "success_rate": 1.0
     },
     {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_zh",
+      "full_history_tokens": 132119,
+      "input_tokens": 60414,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.5427,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_es",
+      "full_history_tokens": 120669,
+      "input_tokens": 57318,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.525,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_ar",
+      "full_history_tokens": 113409,
+      "input_tokens": 55701,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.5088,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_hi",
+      "full_history_tokens": 113961,
+      "input_tokens": 54113,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.5252,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_ur",
+      "full_history_tokens": 113822,
+      "input_tokens": 55222,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.5148,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_fa",
+      "full_history_tokens": 115629,
+      "input_tokens": 56162,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3929",
+        "8442",
+        "2451",
+        "9210",
+        "6517"
+      ],
+      "savings_frac": 0.5143,
+      "success_rate": 0.0
+    },
+    {
       "arm": "aperture",
       "constraint_survival": null,
       "dropped_spans": 131,
@@ -786,10 +1146,10 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 37355,
+      "input_tokens": 38859,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 10,
       "replies": [
         "4411",
         "5145",
@@ -797,7 +1157,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.541,
+      "savings_frac": 0.5225,
       "success_rate": 1.0
     },
     {
@@ -878,6 +1238,126 @@
         "6528"
       ],
       "savings_frac": 0.482,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_zh",
+      "full_history_tokens": 132119,
+      "input_tokens": 48263,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.6347,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_es",
+      "full_history_tokens": 120669,
+      "input_tokens": 44894,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.628,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 166,
+      "family": "words_ar",
+      "full_history_tokens": 113409,
+      "input_tokens": 48713,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.5705,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_hi",
+      "full_history_tokens": 113961,
+      "input_tokens": 47843,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.5802,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 167,
+      "family": "words_ur",
+      "full_history_tokens": 113822,
+      "input_tokens": 48943,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.57,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_fa",
+      "full_history_tokens": 115629,
+      "input_tokens": 47343,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
+      ],
+      "savings_frac": 0.5906,
       "success_rate": 1.0
     },
     {
@@ -1006,10 +1486,10 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 37355,
+      "input_tokens": 38859,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 10,
       "replies": [
         "4411",
         "5145",
@@ -1017,7 +1497,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.541,
+      "savings_frac": 0.5225,
       "success_rate": 1.0
     },
     {
@@ -1098,6 +1578,126 @@
         "6528"
       ],
       "savings_frac": 0.482,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_zh",
+      "full_history_tokens": 132119,
+      "input_tokens": 48263,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.6347,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_es",
+      "full_history_tokens": 120669,
+      "input_tokens": 44894,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.628,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 166,
+      "family": "words_ar",
+      "full_history_tokens": 113409,
+      "input_tokens": 48713,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.5705,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_hi",
+      "full_history_tokens": 113961,
+      "input_tokens": 47843,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.5802,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 167,
+      "family": "words_ur",
+      "full_history_tokens": 113822,
+      "input_tokens": 48943,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.57,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_fa",
+      "full_history_tokens": 115629,
+      "input_tokens": 47343,
+      "model": "realistic",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
+      ],
+      "savings_frac": 0.5906,
       "success_rate": 1.0
     },
     {
@@ -1316,6 +1916,126 @@
         "9254",
         "2515",
         "6528"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_zh",
+      "full_history_tokens": 132481,
+      "input_tokens": 132481,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_es",
+      "full_history_tokens": 121035,
+      "input_tokens": 121035,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_ar",
+      "full_history_tokens": 113806,
+      "input_tokens": 113806,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_hi",
+      "full_history_tokens": 114319,
+      "input_tokens": 114319,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_ur",
+      "full_history_tokens": 114184,
+      "input_tokens": 114184,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.0,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "full_history",
+      "constraint_survival": null,
+      "dropped_spans": 0,
+      "family": "words_fa",
+      "full_history_tokens": 116018,
+      "input_tokens": 116018,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
       ],
       "savings_frac": 0.0,
       "success_rate": 1.0
@@ -1541,6 +2261,126 @@
       "success_rate": 0.0
     },
     {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_zh",
+      "full_history_tokens": 133031,
+      "input_tokens": 42479,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6807,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_es",
+      "full_history_tokens": 121581,
+      "input_tokens": 38807,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6808,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_ar",
+      "full_history_tokens": 114327,
+      "input_tokens": 36291,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6826,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_hi",
+      "full_history_tokens": 114873,
+      "input_tokens": 36927,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6785,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_ur",
+      "full_history_tokens": 114734,
+      "input_tokens": 36716,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.68,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "naive_truncate",
+      "constraint_survival": null,
+      "dropped_spans": 185,
+      "family": "words_fa",
+      "full_history_tokens": 116547,
+      "input_tokens": 37515,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.6781,
+      "success_rate": 0.0
+    },
+    {
       "arm": "obs_masking",
       "constraint_survival": null,
       "dropped_spans": 20,
@@ -1761,6 +2601,126 @@
       "success_rate": 1.0
     },
     {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_zh",
+      "full_history_tokens": 132960,
+      "input_tokens": 61255,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5393,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_es",
+      "full_history_tokens": 121510,
+      "input_tokens": 58159,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5214,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_ar",
+      "full_history_tokens": 114258,
+      "input_tokens": 56550,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5051,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_hi",
+      "full_history_tokens": 114802,
+      "input_tokens": 54954,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5213,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_ur",
+      "full_history_tokens": 114663,
+      "input_tokens": 56063,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5111,
+      "success_rate": 0.0
+    },
+    {
+      "arm": "obs_masking",
+      "constraint_survival": null,
+      "dropped_spans": 40,
+      "family": "words_fa",
+      "full_history_tokens": 116478,
+      "input_tokens": 57011,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 0,
+      "replies": [
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN",
+        "UNKNOWN"
+      ],
+      "savings_frac": 0.5105,
+      "success_rate": 0.0
+    },
+    {
       "arm": "aperture",
       "constraint_survival": null,
       "dropped_spans": 130,
@@ -1886,10 +2846,10 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 37525,
+      "input_tokens": 39029,
       "model": "honest",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 10,
       "replies": [
         "4411",
         "5145",
@@ -1897,7 +2857,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5407,
+      "savings_frac": 0.5223,
       "success_rate": 1.0
     },
     {
@@ -1978,6 +2938,126 @@
         "6528"
       ],
       "savings_frac": 0.482,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_zh",
+      "full_history_tokens": 132756,
+      "input_tokens": 48526,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.6345,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_es",
+      "full_history_tokens": 121310,
+      "input_tokens": 45161,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.6277,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 166,
+      "family": "words_ar",
+      "full_history_tokens": 114026,
+      "input_tokens": 48978,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.5705,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_hi",
+      "full_history_tokens": 114594,
+      "input_tokens": 48102,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.5802,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 167,
+      "family": "words_ur",
+      "full_history_tokens": 114404,
+      "input_tokens": 48847,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.573,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_fa",
+      "full_history_tokens": 116293,
+      "input_tokens": 47611,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
+      ],
+      "savings_frac": 0.5906,
       "success_rate": 1.0
     },
     {
@@ -2106,10 +3186,10 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 37525,
+      "input_tokens": 39029,
       "model": "honest",
       "n": 5,
-      "re_admissions": 6,
+      "re_admissions": 10,
       "replies": [
         "4411",
         "5145",
@@ -2117,7 +3197,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5407,
+      "savings_frac": 0.5223,
       "success_rate": 1.0
     },
     {
@@ -2199,6 +3279,126 @@
       ],
       "savings_frac": 0.482,
       "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_zh",
+      "full_history_tokens": 132756,
+      "input_tokens": 48526,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "5316",
+        "7870",
+        "7733",
+        "3657",
+        "6927"
+      ],
+      "savings_frac": 0.6345,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 175,
+      "family": "words_es",
+      "full_history_tokens": 121310,
+      "input_tokens": 45161,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "2817",
+        "5631",
+        "1861",
+        "4656",
+        "9605"
+      ],
+      "savings_frac": 0.6277,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 166,
+      "family": "words_ar",
+      "full_history_tokens": 114026,
+      "input_tokens": 48978,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 5,
+      "replies": [
+        "3473",
+        "3987",
+        "5758",
+        "7172",
+        "8459"
+      ],
+      "savings_frac": 0.5705,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_hi",
+      "full_history_tokens": 114594,
+      "input_tokens": 48102,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "8462",
+        "6365",
+        "1417",
+        "4570",
+        "5124"
+      ],
+      "savings_frac": 0.5802,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 167,
+      "family": "words_ur",
+      "full_history_tokens": 114404,
+      "input_tokens": 48847,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 6,
+      "replies": [
+        "1354",
+        "5388",
+        "6662",
+        "4363",
+        "1708"
+      ],
+      "savings_frac": 0.573,
+      "success_rate": 1.0
+    },
+    {
+      "arm": "aperture_pinned",
+      "constraint_survival": null,
+      "dropped_spans": 170,
+      "family": "words_fa",
+      "full_history_tokens": 116293,
+      "input_tokens": 47611,
+      "model": "honest",
+      "n": 5,
+      "re_admissions": 10,
+      "replies": [
+        "7155",
+        "4814",
+        "5858",
+        "5594",
+        "1776"
+      ],
+      "savings_frac": 0.5906,
+      "success_rate": 1.0
     }
   ],
   "cost_check": {
@@ -2220,72 +3420,72 @@
     "rows": [
       {
         "arm": "full_history",
-        "cost_cached_anthropic_5min": 278659.2,
-        "cost_uncached": 1254505.0,
+        "cost_cached_anthropic_5min": 443225.5,
+        "cost_uncached": 2014874.0,
         "delta_vs_full_cached_pct": 0.0,
         "model": "realistic"
       },
       {
         "arm": "naive_truncate",
-        "cost_cached_anthropic_5min": 461681.0,
-        "cost_uncached": 395505.0,
-        "delta_vs_full_cached_pct": 65.68,
+        "cost_cached_anthropic_5min": 739940.1,
+        "cost_uncached": 636654.0,
+        "delta_vs_full_cached_pct": 66.94,
         "model": "realistic"
       },
       {
         "arm": "obs_masking",
-        "cost_cached_anthropic_5min": 614071.8,
-        "cost_uncached": 700125.0,
-        "delta_vs_full_cached_pct": 120.37,
+        "cost_cached_anthropic_5min": 972535.0,
+        "cost_uncached": 1080547.0,
+        "delta_vs_full_cached_pct": 119.42,
         "model": "realistic"
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 228961.1,
-        "cost_uncached": 557929.0,
-        "delta_vs_full_cached_pct": -17.83,
+        "cost_cached_anthropic_5min": 355725.0,
+        "cost_uncached": 866123.0,
+        "delta_vs_full_cached_pct": -19.74,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 226597.2,
-        "cost_uncached": 556854.0,
-        "delta_vs_full_cached_pct": -18.68,
+        "cost_cached_anthropic_5min": 353361.2,
+        "cost_uncached": 865048.0,
+        "delta_vs_full_cached_pct": -20.28,
         "model": "realistic"
       },
       {
         "arm": "full_history",
-        "cost_cached_anthropic_5min": 278941.2,
-        "cost_uncached": 1256151.0,
+        "cost_cached_anthropic_5min": 443866.5,
+        "cost_uncached": 2018754.0,
         "delta_vs_full_cached_pct": 0.0,
         "model": "honest"
       },
       {
         "arm": "naive_truncate",
-        "cost_cached_anthropic_5min": 458639.5,
-        "cost_uncached": 392115.0,
-        "delta_vs_full_cached_pct": 64.42,
+        "cost_cached_anthropic_5min": 738293.7,
+        "cost_uncached": 634794.0,
+        "delta_vs_full_cached_pct": 66.33,
         "model": "honest"
       },
       {
         "arm": "obs_masking",
-        "cost_cached_anthropic_5min": 614389.9,
-        "cost_uncached": 701846.0,
-        "delta_vs_full_cached_pct": 120.26,
+        "cost_cached_anthropic_5min": 973945.8,
+        "cost_uncached": 1087330.0,
+        "delta_vs_full_cached_pct": 119.42,
         "model": "honest"
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 227980.5,
-        "cost_uncached": 557266.0,
-        "delta_vs_full_cached_pct": -18.27,
+        "cost_cached_anthropic_5min": 355263.3,
+        "cost_uncached": 866670.0,
+        "delta_vs_full_cached_pct": -19.96,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 226083.2,
-        "cost_uncached": 557199.0,
-        "delta_vs_full_cached_pct": -18.95,
+        "cost_cached_anthropic_5min": 353366.0,
+        "cost_uncached": 866603.0,
+        "delta_vs_full_cached_pct": -20.39,
         "model": "honest"
       }
     ],
@@ -2362,7 +3562,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 13x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },
@@ -2398,7 +3598,13 @@
       "multilingual_ar",
       "multilingual_hi",
       "multilingual_ur",
-      "multilingual_fa"
+      "multilingual_fa",
+      "words_zh",
+      "words_es",
+      "words_ar",
+      "words_hi",
+      "words_ur",
+      "words_fa"
     ],
     "seeds": [
       0,

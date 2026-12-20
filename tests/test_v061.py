@@ -109,7 +109,8 @@ def test_t3_passive_must_be_is_not_a_constraint():
 def test_n3_script_punctuation_never_contaminates_tokens():
     # Arabic question mark, Urdu full stop, Devanagari danda (function words
     # like ہے/है are stopwords by design; assert on the content words)
-    assert "عيادة" in tokenize("ما هو رمز الدخول إلى عيادة؟")
+    # (v0.14: Arabic and Persian yeh are one letter in tokens)
+    assert "عيادة".replace("ي", "ی") in tokenize("ما هو رمز الدخول إلى عيادة؟")
     assert "عيادة؟" not in tokenize("ما هو رمز الدخول إلى عيادة؟")
     assert "دکان" in tokenize("دکان کا رسائی کوڈ 4321 ہے۔")
     assert "ہے۔" not in tokenize("دکان کا رسائی کوڈ 4321 ہے۔")

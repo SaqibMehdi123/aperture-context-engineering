@@ -49,6 +49,48 @@ _SCRIPT_WORD_RE = re.compile(
     "]+"
 )
 
+# -- folding: one spelling for matching --------------------------------------
+# Accents, Arabic vowel marks and tatweel, Devanagari nukta, direction marks.
+_FOLD_STRIP_RE = re.compile(
+    "[\u0300-\u036f\u0610-\u061a\u0640\u064b-\u065f\u0670\u093c\u200d-\u200f]"
+)
+_FOLD_LETTERS = str.maketrans({
+    "\u064a": "\u06cc", "\u0649": "\u06cc",  # Arabic yeh, alef maksura -> Persian yeh
+    "\u0643": "\u06a9",                      # Arabic kaf -> Persian kaf
+    "\u066b": ".", "\u066c": ",",            # Arabic decimal and thousands separators
+    "\u200c": " ",                           # zero-width non-joiner
+})
+# Symbols that NFKD would spell out in letters or digits (sup. 2, 1/2, No., kg).
+# Next to a number they would change it, so they become spaces.
+_FOLD_SYMBOL_RE = re.compile(
+    "[\u00aa\u00b2\u00b3\u00b9\u00ba\u00bc-\u00be\u2070-\u209f\u2100-\u218f\u2460-\u24ff\u3200-\u33ff]"
+)
+_NON_ASCII_DIGIT_RE = re.compile(r"[^\D0-9]")
+
+
+def fold(text: str, merge_heh: bool = True) -> str:
+    """`text` with one spelling per word, for matching only: lower case, no
+    accents or vowel marks, Arabic letter variants merged, all digits 0-9.
+
+    People type the same word differently ("\u0643\u062a\u0627\u0628" or
+    "\u06a9\u062a\u0627\u0628", "\u06f4\u06f5" or "45", "boveda" for "b\u00f3veda").
+    Both sides of every comparison are folded; stored and sent text never is.
+
+    `merge_heh=False` keeps the Urdu heh apart from the Arabic and Persian
+    one, for callers that must tell those languages apart."""
+    if text.isascii():
+        return text.lower()
+    # a fullwidth comma separates items; NFKD would make "100\uff0c200" one number
+    text = _FOLD_SYMBOL_RE.sub(" ", text.replace("\uff0c", "\u3001"))
+    text = unicodedata.normalize("NFKD", text)
+    text = _FOLD_STRIP_RE.sub("", text.translate(_FOLD_LETTERS))
+    if merge_heh:
+        text = text.replace("\u06c1", "\u0647")
+    text = _NON_ASCII_DIGIT_RE.sub(lambda m: str(unicodedata.digit(m.group(0))), text)
+    # recompose what was not stripped, so Hangul and kana stay whole
+    return unicodedata.normalize("NFC", text).casefold()
+
+
 # Words that carry no evidence value; stripped before scoring.
 _STOPWORDS = frozenset(
     """a an and are as at be but by can do for from has have how i in is it
@@ -72,10 +114,10 @@ _MULTILINGUAL_STOPWORDS = frozenset(
     " ".join(
         (
             # Spanish (accented function words only; ASCII ones like
-            # "de/la/que" are left to the idf ranking)
+            # "de/la" are left to the idf ranking)
             "más también él sí qué sólo ya aún",
-            # Arabic
-            "في من على إلى عن أن هذا هذه ذلك التي الذي مع قد بعد كل بين لكن هو هي ما لا إن إذا كما عند غير حتى منذ ثم أي هناك",
+            # Arabic (the word for "on": see _ARABIC_ON_RE)
+            "في من إلى عن أن هذا هذه ذلك التي الذي مع قد بعد كل بين لكن هو هي ما لا إن إذا كما عند غير حتى منذ ثم أي هناك",
             # Hindi (Devanagari)
             "का की के को है हैं और यह वह पर से ने भी कि जो तो ही एक में था थी थे क्या",
             # Urdu
@@ -83,6 +125,12 @@ _MULTILINGUAL_STOPWORDS = frozenset(
         )
     ).split()
 )
+
+
+_MULTILINGUAL_STOPWORDS = frozenset(fold(w) for w in _MULTILINGUAL_STOPWORDS)
+# Folded, the Arabic word for "on" is spelled like the name Ali, so it is
+# dropped before folding and the name stays searchable.
+_ARABIC_ON_RE = re.compile(r"\b\u0639\u0644\u0649\b")
 
 
 _SPAN_ID_RE = re.compile(r"s(\d{5,})")
@@ -151,15 +199,18 @@ def _script_words(text: str) -> list[str]:
 
 
 def tokenize(text: str) -> set[str]:
-    """Lowercase ASCII word tokens minus stopwords, CJK bigrams, and
-    non-CJK script words (Arabic, Devanagari, Cyrillic, accented Latin,
-    ...) minus multilingual stopwords - with script punctuation
-    (؟ ، ۔ । and friends) stripped from token edges and interiors."""
+    """Folded (see `fold`) ASCII word tokens minus stopwords, CJK bigrams,
+    and non-CJK script words (Arabic, Devanagari, Cyrillic, ...) minus
+    multilingual stopwords - with script punctuation (؟ ، ۔ । and friends)
+    stripped from token edges and interiors."""
     if not text:
         return set()
-    ascii_tokens = {t.lower() for t in _TOKEN_RE.findall(text)} - _STOPWORDS
-    script_tokens = {t.lower() for t in _script_words(text)} - _MULTILINGUAL_STOPWORDS
-    return ascii_tokens | script_tokens | _cjk_tokens(text)
+    folded = fold(_ARABIC_ON_RE.sub(" ", text))
+    tokens = set(_TOKEN_RE.findall(folded)) - _STOPWORDS
+    if text.isascii():
+        return tokens
+    # folding turns "qu\u00e9" into "que"; plain English text keeps "solo"
+    return (tokens | set(_script_words(folded))) - _MULTILINGUAL_STOPWORDS | _cjk_tokens(folded)
 
 
 def has_cjk(text: str) -> bool:

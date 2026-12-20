@@ -20,9 +20,10 @@ text are never searched for rules (B1).
 from __future__ import annotations
 
 import re
-import unicodedata
 from functools import lru_cache
 from typing import Iterable
+
+from aperture_lite.archive import fold
 
 __all__ = ["find_rule_changes", "find_rules", "looks_like_constraint", "rule_strength"]
 
@@ -136,17 +137,17 @@ def _segment_is_constraint(low: str) -> bool:
 # Patterns are matched against folded text: case, Latin accents, Arabic vowel
 # marks and the Arabic/Persian letter variants are removed, so "Está" matches
 # "esta" and "كليد" matches "کلید". The archive and the prompt keep the original.
-_STRIP_RE = re.compile("[\u0300-\u036f\u0610-\u061a\u0640\u064b-\u065f\u0670\u093c\u200d\u200e\u200f]")
-_LETTERS = str.maketrans({"\u064a": "\u06cc", "\u0649": "\u06cc", "\u0643": "\u06a9", "\u200c": " "})
+
+
+def _fold(text: str) -> str:
+    # with one heh, the Urdu patterns would match Persian sentences
+    return fold(text, merge_heh=False)
+
+
 # \b is wrong for Devanagari, whose vowel signs are not \w
 _DEVANAGARI_RE = re.compile("[\u0900-\u097f]")
 _WORD = r"[\w\u0900-\u0963\u0971-\u097f]"
 _BOUNDARY = rf"(?:(?<!{_WORD})(?={_WORD})|(?<={_WORD})(?!{_WORD}))"
-
-
-def _fold(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text).translate(_LETTERS)
-    return _STRIP_RE.sub("", text).casefold()
 
 
 def _compile(*sources: str) -> re.Pattern[str]:

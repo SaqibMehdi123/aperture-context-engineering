@@ -26,14 +26,15 @@ from aperture_lite.archive import tokenize  # noqa: E402
 # --------------------------------------------------------------------------
 def test_tokenize_multilingual_scripts():
     # needle words from the eval families must be single whole tokens
-    assert "bóveda" in tokenize("la bóveda del sistema")      # Spanish
-    assert "código" in tokenize("el código de acceso")
+    # (v0.14: tokens are folded, so Spanish ones carry no accents)
+    assert "boveda" in tokenize("la bóveda del sistema")      # Spanish
+    assert "codigo" in tokenize("el código de acceso")
     assert "الخزنة" in tokenize("رمز الوصول إلى الخزنة")       # Arabic
     assert "तिजोरी" in tokenize("तिजोरी का एक्सेस कोड")        # Hindi
     assert "والٹ" in tokenize("والٹ کا ایکسیس کوڈ")            # Urdu
     # Cyrillic and Greek are covered too
     assert "система" in tokenize("система работает")
-    assert "σύστημα" in tokenize("το σύστημα λειτουργεί")
+    assert "συστημα" in tokenize("το σύστημα λειτουργεί")
 
 
 def test_devanagari_words_are_not_fragmented():
@@ -50,11 +51,7 @@ def test_multilingual_stopwords_filtered():
     assert tokenize("في من على إلى") == set()          # Arabic
     assert tokenize("का की को है") == set()            # Hindi
     assert tokenize("کا کی کو ہے") == set()            # Urdu
-    # Spanish: the accented function words themselves are filtered. (The
-    # stray single ASCII letters are v0.4's pre-existing _TOKEN_RE
-    # behavior on accented text, deliberately unchanged.)
-    toks = tokenize("más también él")
-    assert "más" not in toks and "también" not in toks and "él" not in toks
+    assert tokenize("más también él") == set()         # Spanish
 
 
 def test_ascii_and_cjk_tokenization_unchanged():

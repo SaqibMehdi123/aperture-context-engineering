@@ -57,7 +57,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
-from aperture_lite.archive import SpanArchive, tokenize
+from aperture_lite.archive import SpanArchive, fold, tokenize
 from aperture_lite.rules import ends_with_question, find_rule_changes, find_rules, looks_like_constraint, rule_strength
 from aperture_lite.trace import SurvivalProbes, TraceLedger
 
@@ -873,11 +873,22 @@ def _excerpt_segments(text: str) -> list[str]:
     return out
 
 
+def _find_folded(text: str, needles: list[str]) -> int:
+    """Where in `text` the first of the folded `needles` starts (0: nowhere)."""
+    folded, starts = "", []
+    for i, ch in enumerate(text):
+        f = fold(ch)
+        folded += f
+        starts.extend([i] * len(f))
+    found = [p for p in (folded.find(n) for n in needles) if p >= 0]
+    return starts[min(found)] if found else 0
+
+
 def readmit_excerpt(text: str, terms: set[str], max_tokens: int, note: str = "") -> str | None:
     """Excerpt of `text` within `max_tokens` (the trailer `note` included).
 
     Keeps, in original order, the segments that contain the most `terms`
-    (case-insensitive), then the first segment for context, marking every
+    (compared folded: case, accents, digits), then the first segment for context, marking every
     gap with "[...]". With no matching segment it keeps the head. A single
     matching segment that is too long is cut around its first match.
     Returns None when not even a minimal excerpt fits."""
@@ -885,8 +896,8 @@ def readmit_excerpt(text: str, terms: set[str], max_tokens: int, note: str = "")
     if budget < READMIT_MIN_TOKENS:
         return None
     segs = _excerpt_segments(text)
-    low = [s.lower() for s in segs]
-    needles = sorted({t.lower() for t in terms if t and t.strip()})
+    low = [fold(s) for s in segs]
+    needles = sorted({fold(t) for t in terms if t and t.strip()})
     hits = [
         (sum(1 for n in needles if n in low[i]), i) for i in range(len(segs))
     ]
@@ -908,10 +919,7 @@ def readmit_excerpt(text: str, terms: set[str], max_tokens: int, note: str = "")
     if not chosen and ranked:
         # the best segment alone is too long: cut a window around its match
         seg = segs[ranked[0]]
-        pos = min(
-            (low[ranked[0]].find(n) for n in needles if n in low[ranked[0]]),
-            default=0,
-        )
+        pos = _find_folded(seg, needles)
         room = budget - gap
         start = _cut_tail(seg[:pos], room // 3)
         end = pos + _cut_head(seg[pos:], room - estimate_tokens(seg[start:pos]))
@@ -1037,10 +1045,12 @@ def redundancy_score(window: Window, lookback: int = 8) -> float:
 # searches to turns that actually ask something.
 _QUESTION_MARK_RE = re.compile(r"[?\uff1f\u061f\u2e2e\u2048-\u2049]")
 
-_VERSION_RE = re.compile(r"\b[a-zA-Z]?\d+(?:\.\d+)+\b")
-_ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
-_AMOUNT_RE = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w.])")
-_NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
+# re.ASCII: a letter of another script next to a number is a boundary
+# ("订单451287号"). They run on folded text, where all digits are ASCII.
+_VERSION_RE = re.compile(r"\b[a-zA-Z]?\d+(?:\.\d+)+\b", re.ASCII)
+_ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b", re.ASCII)
+_AMOUNT_RE = re.compile(r"(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w.])", re.ASCII)
+_NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\b", re.ASCII)
 _QUOTED_RE = re.compile("[\"'\u300c\u300e\u201c\u2018]([^\"'\u300d\u300f\u201d\u2019]{1,80})[\"'\u300d\u300f\u201d\u2019]")
 _WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{3,}")
 _STRONG_MATCH = 2.0  # idf-score bar for re-admitting without a missing ref
@@ -1074,6 +1084,7 @@ def salient_tokens(text: str) -> set[str]:
     its surface variants so "$1,234" in a question matches "1234.56" in
     archived evidence."""
     out: set[str] = set()
+    text = fold(text)
     claimed: list[tuple[int, int]] = []
 
     def _claim(m: re.Match) -> None:
@@ -1112,6 +1123,7 @@ def specific_references(text: str) -> set[str]:
     model's job; a missing ORDER ID, amount, code, reading, date, or
     version is what loses tasks - and what the archive can restore."""
     refs: set[str] = set()
+    text = fold(text)
     claimed: list[tuple[int, int]] = []
 
     def _claim(m: re.Match) -> None:
@@ -2513,7 +2525,8 @@ class Curator:
             content = h.content
             excerpted = False
             if estimate_tokens(content) > avail:
-                terms = {t for t in match_terms if t.lower() in h.content.lower()}
+                folded = fold(h.content)
+                terms = {t for t in match_terms if t in folded}
                 content = readmit_excerpt(
                     h.content, terms, avail,
                     note=f"[excerpt of an archived {estimate_tokens(h.content)}-token "
