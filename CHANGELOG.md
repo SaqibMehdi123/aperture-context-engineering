@@ -70,6 +70,18 @@
 - **Behaviour change:** `tokenize()` returns folded tokens ("boveda", not
   "bóveda").
 
+### Fixed: the newest tool result reaches the model
+
+- When the system prompt, the task and the rules alone passed the low-water
+  mark (35% of the budget), a cut kept no other content: every new tool call
+  and result was dropped before the model saw it. With a system prompt of
+  65% of the budget, each request held only the system prompt, the task and
+  the note of earlier calls. The newest calls and their unread results now
+  stay whenever they fit the budget, and leave first when they do not.
+- **Behaviour change:** such sessions send more tokens than before, still
+  within `token_budget`.
+- `scripts/run_eval.py` and the workflow references give the same results.
+
 ### Search matches word forms
 
 - "restarted", "restarting" and "restarts" now find "restart", and "rules"
