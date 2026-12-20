@@ -92,6 +92,18 @@
   paraphrased facts come back, 1 of 20 with keywords only. The set is small
   and the defaults were chosen on it.
 
+### The archive can expire, forget and live on disk
+
+- `SQLiteArchive(path)` keeps the archive in a file instead of memory, with
+  Python's own `sqlite3`. Checkpoints then leave the rows out.
+- Both kinds accept `max_age` (seconds) and `redact` (a function that runs
+  before anything is archived), and have `delete(session_id, span_id=None)`.
+- Fixed: one `archive=` shared by several LangGraph or LangChain threads mixed
+  their content, so one thread could be shown another's. Each thread now has
+  its own session in it.
+- Fixed: with your own `archive=`, text from an edited or replaced history
+  could still be recalled.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

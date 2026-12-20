@@ -18,6 +18,7 @@ the window immediately before each model call.
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
 - Searching by meaning (optional)
+- Storing the archive: file, expiry, deletion, redaction
 - Choosing knobs
 
 ## Pattern 0: wrap the SDK client (one line)
@@ -471,6 +472,41 @@ Measured with all-MiniLM-L6-v2 on 20 questions written to avoid the facts'
 words: 14 facts came back at 0.3, against 1 with keywords only. None of 10
 unrelated questions brought anything back. The set is small, English, and the
 defaults were chosen on it, so measure your own.
+
+## Storing the archive: file, expiry, deletion, redaction
+
+By default the archive lives in memory and keeps everything that left the
+window for as long as the curator exists. To change that, pass your own:
+
+```python
+from aperture_lite import Curator, MessageCurator, SQLiteArchive
+
+archive = SQLiteArchive("archive.db", max_age=7 * 86400, redact=my_redactor)
+mc = MessageCurator(token_budget=24_000, archive=archive, session_id="conversation-42")
+
+archive.delete("conversation-42", "s00042")     # one span, with all its copies
+archive.delete("conversation-42")               # the whole conversation
+```
+
+- `SpanArchive(max_age=..., redact=...)` has the same options in memory.
+- **`max_age`** (seconds) counts from when a row was archived. Expired rows are
+  removed before every read.
+- **`redact(text) -> text`** runs before anything is archived, so a removed
+  secret cannot be recalled or written to disk. It does not change the window
+  or the messages you send.
+- **`delete`** covers the archive only. If your own history still has the text,
+  the next call archives it again, so delete it there too. The window and
+  older checkpoints can also still hold it.
+- **`session_id`**: one per conversation, because a session finds everything
+  stored under its id. `SQLiteArchive` requires it. With the LangGraph hook
+  and the LangChain middleware, each thread gets its own automatically.
+- Writing a large tool output (11 KB) takes about 40 ms, a search about 10 ms.
+- The file is plain text. Deleted rows are overwritten in it, but encryption
+  and file permissions are up to you.
+- Send a `MessageCurator` the whole history each time. One that does not
+  continue the last one starts the session again and clears its rows.
+- Checkpoints leave a `SQLiteArchive`'s rows out:
+  `Curator.from_json(text, archive=archive)`.
 
 ## Choosing knobs
 

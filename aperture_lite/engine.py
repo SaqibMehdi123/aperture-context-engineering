@@ -2816,8 +2816,9 @@ class Curator:
         agent keeps its memory and its savings accounting."""
         from dataclasses import asdict
 
-        archive_rows = [
-            asdict(r) for rows in self.archive._spans.values() for r in rows  # noqa: SLF001
+        # a persistent archive keeps its own rows
+        archive_rows = None if getattr(self.archive, "persistent", False) else [
+            asdict(r) for session in self.archive.sessions() for r in self.archive.rows(session)
         ]
         return {
             "format": "aperture-curator-state",
@@ -2860,17 +2861,19 @@ class Curator:
 
         Functions and objects are not part of a checkpoint. Pass them again as
         `options`: `retriever`, `summarizer_fn`, `constraint_detector`,
-        `ledger`, or any other `Curator` argument to override."""
+        `ledger`, `archive` (required after `SQLiteArchive`), or any other `Curator` argument to override."""
         from dataclasses import asdict  # noqa: F401  (symmetry with to_state)
         from aperture_lite.archive import ArchivedSpan
 
         if state.get("format") != "aperture-curator-state":
             raise ValueError("not an aperture-curator-state document")
+        if state["archive"] is None and options.get("archive") is None:
+            raise ValueError("this checkpoint's archive is stored outside it: pass archive=")
         cfg = {**state["config"], **options}
         ap = cls(**cfg)
         ap.window.step = state["window"]["step"]
         ap.window.spans = [Span(**s) for s in state["window"]["spans"]]
-        for row in state["archive"]:
+        for row in state["archive"] or ():
             # v0.9: restore() rebuilds the inverted index and document
             # frequencies too - before, a restored archive held every row
             # but search() returned nothing, so re-admission and the

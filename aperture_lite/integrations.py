@@ -271,6 +271,15 @@ def _thread_id(config: Any) -> str:
     return str(tid) if tid else "default"
 
 
+def _thread_curator(thread_id: str, options: dict[str, Any]) -> MessageCurator:
+    """One thread's curator. An `archive` in `options` is shared by all
+    threads, so each gets a session of its own in it."""
+    if options.get("archive") is not None:
+        prefix = options.get("session_id", "")
+        options = {**options, "session_id": f"{prefix}:{thread_id}" if prefix else thread_id}
+    return MessageCurator(**options)
+
+
 def langgraph_pre_model_hook(*, max_threads: int = 1024, tools: Any = None, **options: Any) -> Callable[..., dict[str, Any]]:
     """A `pre_model_hook` for LangGraph's `create_react_agent` (or any node
     that feeds a model): curates the thread's messages before each model call.
@@ -300,7 +309,7 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, tools: Any = None, **op
         if thread_id not in curators:
             if len(curators) >= max_threads:            # bounded memory: evict oldest thread
                 curators.pop(next(iter(curators)))
-            curators[thread_id] = MessageCurator(**options)
+            curators[thread_id] = _thread_curator(thread_id, options)
         return curators[thread_id]
 
     def hook(state: Any, config: Any = None) -> dict[str, Any]:
@@ -378,7 +387,7 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
             if thread_id not in self.threads:
                 if len(self.threads) >= max_threads:     # bounded memory
                     self.threads.pop(next(iter(self.threads)))
-                self.threads[thread_id] = MessageCurator(**options)
+                self.threads[thread_id] = _thread_curator(thread_id, options)
             return self.threads[thread_id]
 
         def _curate(self, request: Any) -> Any:
