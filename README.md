@@ -1,189 +1,207 @@
-# Aperture: context engineering for AI agents
+# Aperture
 
+**Keep long AI agent sessions within a token budget, without losing the task, the rules or the evidence.**
+
+[![PyPI](https://img.shields.io/pypi/v/aperture-lite.svg)](https://pypi.org/project/aperture-lite/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)][pyproject]
 [![CI](https://github.com/SaqibMehdi123/aperture-context-engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml)
-[![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)][license]
+[![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)][pyproject]
 
-**Keep long agent sessions cheap without losing the task.** When context
-fills up, Aperture drops what is safe to drop and keeps the task and the
-rules you stated. It archives everything it drops and puts the evidence
-back before the model answers.
+Aperture sits between your agent and its model. Before each call it trims the
+conversation to your token budget. Unlike plain truncation, it keeps the task
+and the rules you stated, archives what it removes, and puts evidence back
+when a question needs it. It works with any major provider, ships as a Python
+library with no dependencies, and is also a Claude skill.
 
-- **One line in front of your client.** `wrap_openai(client)` or
-  `wrap_anthropic(client)`, and every call is curated. It works with OpenAI,
-  Anthropic, Gemini, Bedrock, Ollama and any OpenAI-compatible endpoint.
-- **Guardrails, not just truncation.** The task statement is pinned. Rules
-  you state plainly ("never ...", "only ...", "... needs approval") stay in
-  the window, in eight languages, also when they sit inside a long message,
-  and a later change to a rule stays with it. `report.rules` lists what was
-  kept. Your other short messages stay in a small note, so a loosely worded
-  rule is not lost either. Put rules that must hold in the system prompt or
-  `constraints()`
-  ([limits](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/security-model.md#non-guarantees)). Old tool output is cleared in place, so tool-call
-  pairing stays valid. Dropped spans stay searchable and come back when a
-  question needs them.
-- **Cache-friendly.** The window is append-only between compactions, so the
-  provider prompt cache keeps hitting.
-- **Boring and safe.** Pure standard library, zero dependencies, no network
-  calls, no telemetry.
-- **Also a Claude skill.** `SKILL.md` teaches Claude to manage its own
-  context and to integrate the runtime into your code.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/SaqibMehdi123/aperture-context-engineering/main/docs/assets/how-it-works.svg" width="880" alt="An 83-message agent history goes through Aperture, which pins the task and the rule, archives 38 old tool calls and restores the result that answers the question. The model sees 10 messages and 89% fewer tokens.">
+</p>
 
-```python
-from openai import OpenAI
-from aperture_lite import wrap_openai
+## Contents
 
-client = wrap_openai(OpenAI(), token_budget=24_000, taint_all_tool_output=True)
-resp = client.chat.completions.create(model="gpt-4o-mini", messages=messages)
-print(f"saved {client.aperture.last_report.savings_frac:.0%} of input tokens")
-```
+- [Why Aperture](https://github.com/SaqibMehdi123/aperture-context-engineering#why-aperture)
+- [Install](https://github.com/SaqibMehdi123/aperture-context-engineering#install)
+- [Quick start](https://github.com/SaqibMehdi123/aperture-context-engineering#quick-start)
+- [Usage](https://github.com/SaqibMehdi123/aperture-context-engineering#usage)
+- [How it works](https://github.com/SaqibMehdi123/aperture-context-engineering#how-it-works)
+- [Supported providers and languages](https://github.com/SaqibMehdi123/aperture-context-engineering#supported-providers-and-languages)
+- [Results](https://github.com/SaqibMehdi123/aperture-context-engineering#results)
+- [How it compares](https://github.com/SaqibMehdi123/aperture-context-engineering#how-it-compares)
+- [Limitations](https://github.com/SaqibMehdi123/aperture-context-engineering#limitations)
+- [Documentation](https://github.com/SaqibMehdi123/aperture-context-engineering#documentation)
+- [Roadmap](https://github.com/SaqibMehdi123/aperture-context-engineering#roadmap)
+- [Contributing](https://github.com/SaqibMehdi123/aperture-context-engineering#contributing)
+- [License](https://github.com/SaqibMehdi123/aperture-context-engineering#license)
 
----
-
-## Why
+## Why Aperture
 
 Long agent sessions fail in two ways:
 
-1. **Cost.** Tool outputs pile up. Most are read once and never used again,
-   but they are re-sent on every call.
-2. **Silent breakage.** Naive truncation drops early facts, and models do not
-   say "I don't know"; they make up a plausible answer. Compaction that loses
-   a safety constraint is worse. In a study of 1,323 episodes
-   ([arXiv:2606.22528](https://arxiv.org/abs/2606.22528)), prohibited-action
-   rates rose from 0% to 30-59% once constraints were compacted away.
+1. **Cost.** Tool output piles up and is re-sent on every call, though most
+   of it is read once.
+2. **Silent breakage.** Truncation drops early facts, and models rarely say
+   "I don't know". They make up a plausible answer instead. Losing a safety
+   rule is worse: in one study of 1,323 episodes, prohibited actions rose from
+   0% to 30-59% once rules were compacted away ([arXiv:2606.22528][study]).
 
-"Drop the oldest messages" fails both ways. Aperture is built to save the
-tokens and avoid both failures.
+Aperture saves the tokens without either failure:
+
+- **One line to adopt.** Wrap your OpenAI or Anthropic client, or add one
+  middleware or filter to LangChain, LangGraph or an agent SDK.
+- **Keeps what matters.** The task, the current request and rules you state
+  plainly ("never ...", "only ...", "... needs approval") stay in the window,
+  in eight languages.
+- **Nothing is lost.** Removed content is archived. Evidence comes back
+  before the model answers, and the model can also search the archive.
+- **Always a valid request.** Tool calls stay paired with their results, and
+  provider-specific rules are kept, such as Claude's thinking blocks and
+  Bedrock's alternating roles.
+- **Cache-friendly.** The window only grows between cuts, so the provider's
+  prompt cache keeps working.
+- **Small and safe.** Standard library only, no network calls, no telemetry.
 
 ## Install
 
 ```bash
 pip install aperture-lite
-# or the latest main:
-# pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering
 ```
 
-Or, to run the proof suite, clone the repo:
+Requires Python 3.10 or later, and nothing else. Frameworks and SDKs are used
+only if you already have them.
 
-```bash
-git clone https://github.com/SaqibMehdi123/aperture-context-engineering.git
-cd aperture-context-engineering
-pip install -e ".[dev]"
-python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
-python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 689 tests
-```
+> **Note:** the latest release is 0.13.1. Some features described here are on
+> `main` and not released yet: the OpenAI Agents SDK and Claude Agent SDK
+> adapters, `archive_tool=True`, rules in languages other than English,
+> counting tool definitions, the file archive and search by meaning. To use
+> them now:
+>
+> ```bash
+> pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering
+> ```
 
-### As a Claude Code plugin
+**As a Claude Code plugin:**
 
 ```text
 /plugin marketplace add SaqibMehdi123/aperture-context-engineering
 /plugin install aperture-context-engineering@aperture-context
 ```
 
-To install it by hand instead, copy the repository folder into
-`~/.claude/skills/aperture-context-engineering/`. Claude loads `SKILL.md` when
-a task involves context limits, long sessions, compaction or token cost.
+Claude then loads [SKILL.md][skill] whenever a task involves context limits,
+long sessions or token cost.
 
-## Use it
+## Quick start
 
-### 1. Wrap your client (the easiest option)
+This runs offline, with no model and no API key. It builds a 40-step agent
+session with a rule in the task and one important fact in an early tool
+result, then asks about that fact:
 
 ```python
-from anthropic import Anthropic
-from aperture_lite import wrap_anthropic
+from aperture_lite import curate_messages
 
-client = wrap_anthropic(Anthropic(), token_budget=24_000)
-client.messages.create(model=MODEL, system=SYSTEM, messages=messages, max_tokens=1024)
+messages = [
+    {"role": "system", "content": "You are an ops agent."},
+    {"role": "user", "content": "Audit the nightly logs. Never restart prod-db."},
+]
+for i in range(40):
+    code = " vault 7 code is KX-29" if i == 3 else ""
+    messages += [
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"c{i}", "type": "function",
+             "function": {"name": "read_log", "arguments": f'{{"batch": {i}}}'}}]},
+        {"role": "tool", "tool_call_id": f"c{i}",
+         "content": f"batch {i}:{code} " + "status ok, no errors found. " * 60},
+    ]
+messages.append({"role": "user", "content": "What is the code for vault 7?"})
+
+curated, report = curate_messages(messages, token_budget=4_000)
+
+print(f"{len(messages)} -> {len(curated)} messages, {report.savings_frac:.0%} fewer tokens")
+print("rule kept:    ", "Never restart prod-db" in str(curated))
+print("evidence kept:", "KX-29" in str(curated))
 ```
 
-These calls are curated:
+```text
+83 -> 10 messages, 89% fewer tokens
+rule kept:     True
+evidence kept: True
+```
 
-- OpenAI: `chat.completions.create` and `responses.create`
-- Anthropic: `messages.create` and `messages.stream`
+Keeping only the last 8 messages would have lost both. The diagram above
+shows the 10 messages that remain.
 
-Sync and async clients both work, and everything else passes straight
-through. Your `system=` is sent byte-for-byte, so `cache_control` blocks stay
-intact; its text only counts against the budget. Use one wrapped client per
-conversation, or switch with `client.aperture.use(curator)`.
+## Usage
 
-### 2. Curate the message list yourself
+| If you use | Add | Guide |
+|---|---|---|
+| The OpenAI or Anthropic SDK | `wrap_openai(client)` or `wrap_anthropic(client)` | [Pattern 0][p0] |
+| Your own loop, any provider | `MessageCurator(...).curate(messages)` | [Pattern 1][p1] |
+| LangChain v1 `create_agent` | `aperture_middleware(...)` | [Pattern 4][p4] |
+| LangGraph `create_react_agent` | `langgraph_pre_model_hook(...)` | [Pattern 4][p4] |
+| OpenAI Agents SDK | `openai_agents_filter(...)` | [Pattern 8][p8] |
+| Claude Agent SDK | `claude_agent_archive(...)` | [Pattern 9][p9] |
+| No code at all | `aperture audit`, or the Claude skill | [SKILL.md][skill] |
+
+### Wrap your client
+
+```python
+from openai import OpenAI
+from aperture_lite import wrap_openai
+
+client = wrap_openai(OpenAI(), token_budget=24_000)
+response = client.chat.completions.create(model=MODEL, messages=messages)
+print(client.aperture.last_report.savings_frac)
+```
+
+`wrap_anthropic(Anthropic(), ...)` works the same way. These calls are
+curated: `chat.completions.create` and `responses.create` for OpenAI,
+`messages.create` and `messages.stream` for Anthropic, sync and async.
+Everything else passes straight through. `system=` is sent unchanged, so
+`cache_control` keeps working. Use one wrapped client per conversation.
+
+### Curate the message list yourself
 
 ```python
 from aperture_lite import MessageCurator, split_system
 
-mc = MessageCurator(token_budget=24_000, protect_substrings=["SLA"])   # one per conversation
-curated, report = mc.curate(messages)       # before every model call
-system, turns = split_system(curated)       # Anthropic: system goes top-level
+curator = MessageCurator(token_budget=24_000)   # one per conversation
+curated, report = curator.curate(messages)      # before every model call
+system, turns = split_system(curated)           # for Anthropic: system goes top-level
 ```
 
-`MessageCurator` is incremental: when the history only grew, it does not
-replay it, which makes it 11-12x faster per turn on long sessions.
-`curate_messages(...)` is the stateless one-shot form.
+The list comes back in the format it went in: OpenAI, Anthropic, Gemini,
+Bedrock and others. `MessageCurator` only processes what is new, so on a long
+session it is about 12 times faster than `curate_messages`, with the same
+output.
 
-### 3. Let the model search what was dropped
-
-`bind_tools(curator)` gives the model an `archive_search` tool, with an
-OpenAI schema and `anthropic_tool_schema()`. Recalled spans come back inside
-a provenance envelope and keep their taint. A cleared tool result names its
-archive id (`archive id s00035`), and searching for that id returns that
-exact output in full.
-
-With the one-line wrappers, `wrap_openai(client, archive_tool=True)` does this
-without changes to your loop. Each search is one extra, billed request.
-
-The archive lives in memory by default. It can also
-[live in a file, expire, redact and delete](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#storing-the-archive-file-expiry-deletion-redaction).
-
-### 4. Audit a transcript before changing any code
-
-```bash
-aperture audit session.jsonl --budget 8000     # what the policy would save + context-health lint
-aperture validate session.jsonl                # strict tool-call pairing / shape check
-```
-
-### 5. LangChain v1 / LangGraph
+### LangChain v1 and LangGraph
 
 ```python
 from langchain.agents import create_agent
 from aperture_lite import aperture_middleware
 
-mw = aperture_middleware(token_budget=24_000, taint_all_tool_output=True)
-agent = create_agent(model, tools, middleware=[mw], checkpointer=saver)
+agent = create_agent(model, tools, middleware=[aperture_middleware(token_budget=24_000)])
 ```
 
-The agent keeps its full history; only what the model sees on each call is
-curated (one incremental curator per `thread_id`, system prompt sent
-unchanged). In the end-to-end test (`tests/test_v012.py`: real
-`create_agent` and `InMemorySaver`, a scripted model, 30 tool steps plus a
-follow-up), the agent held 64 messages while the model saw at most 23
-(the system prompt, the task, a one-line note of the reads that left the
-context, and the newest steps). The planted fact was answered, the rule was
-present on every call, and the last call was 80% smaller. Messages curation
-leaves unchanged are passed through as the original objects, so provider
-fields survive (Gemini 3 thought signatures, which `langchain-google-genai`
-keeps in `additional_kwargs`).
+The agent's state keeps the full history. Only what the model sees on each
+call is curated, with one curator per `thread_id`.
 
-On LangGraph's older `create_react_agent` (deprecated in 1.0), use
-`pre_model_hook=langgraph_pre_model_hook(token_budget=...)` instead
-(`tests/test_v011.py -k create_react_agent`, same numbers with 22).
+### OpenAI Agents SDK
 
-### 6. OpenAI Agents SDK
+*On `main`, not released yet.*
 
 ```python
 from agents import Agent, RunConfig, Runner
 from aperture_lite import openai_agents_filter
 
-curate = openai_agents_filter(token_budget=24_000, taint_all_tool_output=True)
+curate = openai_agents_filter(token_budget=24_000)
 agent = Agent(name="Ops", tools=[read_logs, curate.archive_tool()])
 await Runner.run(agent, "Audit the logs.", run_config=RunConfig(call_model_input_filter=curate))
 ```
 
-Sessions and run results keep the full history. `archive_tool()` is optional
-and lets the model search what was removed.
+### Claude Agent SDK
 
-### 7. Claude Agent SDK
+*On `main`, not released yet.*
 
 ```python
 from claude_agent_sdk import ClaudeAgentOptions
@@ -195,202 +213,236 @@ options = ClaudeAgentOptions(hooks={"PostToolUse": [archive.hook()]},
                              allowed_tools=["mcp__aperture__archive_search"])
 ```
 
-The SDK offers no way to change the conversation, so this covers tool results
-only: large ones are shortened as they arrive, and Claude can search the
-originals.
+This SDK does not let other code change the conversation, so this covers tool
+results only: large ones are shortened as they arrive, and Claude can search
+the originals.
 
-The full operating manual (loop integration, tuning, troubleshooting) is in
-[SKILL.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SKILL.md). Integration patterns for each provider and framework are
-in [references/integration.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md).
+### Let the model search the archive
+
+Evidence comes back automatically when a question refers to it. To also let
+the model look things up itself, give it the `archive_search` tool:
+
+- With the wrappers: `wrap_openai(client, archive_tool=True)`. The wrapper
+  answers the searches itself, at one extra billed request each. *On `main`.*
+- In your own loop: `bind_tools(curator.curator)` returns the tool schema and
+  a handler for its calls.
+
+The archive lives in memory by default. It can also live in a file, expire,
+redact and delete: see [storing the archive][storage].
+
+### Command line
+
+```bash
+aperture audit session.jsonl --budget 8000   # what curation would save, plus health checks
+aperture validate session.jsonl              # check message formats and tool-call pairing
+```
+
+Run the audit on a real transcript before you change any code.
+
+## How it works
+
+Before each model call, Aperture:
+
+1. **Reads the provider's format** and pins the system prompt, the task, the
+   current request and the rules.
+2. **Leaves the window alone** while it is under 72% of the budget, so the
+   prompt cache keeps hitting.
+3. **Makes one deep cut** when it crosses that line, down to about 35%. It
+   merges duplicates, drops old content and shortens oversized results.
+   Everything it removes is archived first, and a guardrail can veto any edit.
+4. **Restores evidence** that the newest question refers to, sized to fit and
+   labelled as data, never as a new instruction.
+5. **Writes the provider's format back** and checks that the request is
+   valid. If anything goes wrong, the original messages go through unchanged
+   and the report says so.
+
+Both thresholds are configurable. Details: [architecture][architecture] and
+[tuning][tuning].
+
+## Supported providers and languages
+
+| Provider | Format | Handling |
+|---|---|---|
+| OpenAI, Azure OpenAI | Chat Completions, Responses | every item type; calls and results kept paired |
+| Anthropic | `tool_use` / `tool_result` blocks | old results cleared in place; thinking blocks kept valid |
+| Google Gemini | `contents` / `parts` | `functionResponse` cleared in place; thought signatures kept |
+| AWS Bedrock Converse | `toolUse` / `toolResult` | content blocks and alternating roles kept |
+| Ollama, Cohere v2 | their own formats | round trip |
+| Groq, Together, DeepSeek, Mistral, vLLM, llama.cpp, OpenRouter, ... | OpenAI-compatible | same as OpenAI |
+
+Response objects from the official OpenAI and Anthropic SDKs can go straight
+into the history.
+
+**Languages.** Token estimates and search handle Latin, Chinese, Japanese,
+Korean, Arabic, Urdu, Persian, Devanagari, Cyrillic, Greek and Hebrew
+scripts. Search ignores accents, letter variants and digit styles, so
+"boveda" finds "bóveda". Rules are detected in English, Spanish, German,
+Chinese, Arabic, Persian, Urdu and Hindi.
+
+## Results
+
+Every number here can be reproduced from this repository.
+
+**Deterministic evaluation.** `python scripts/run_eval.py` runs 5 context
+policies on 17 task families in 7 languages:
+
+| Policy | Task success | Tokens saved | Rules kept |
+|---|---|---|---|
+| Full history | 1.00, except prompt injection | 0% | 100% |
+| Keep the last messages | **0.00** | 48-84% | 0% |
+| Mask old tool output | **0.00** on 8 of 17 families | 27-60% | 100% |
+| **Aperture** | **1.00 on all 17** | **34-73%** | **100%** |
+
+The models in this suite are scripted: they answer correctly when the
+evidence is in context, and make something up when it is not. That tests the
+mechanism, not model quality. With prompt caching priced in, Aperture costs
+21% less than full history across the suite, and 67% less on a 60-step
+session. Full report: [eval-report.md][eval].
+
+**Real models.** These are single sessions, so read them as traces, not
+benchmarks ([real-model-evidence.md][real]):
+
+- **Gemini 3.5 Flash-Lite:** a 45-batch log audit used 89% fewer prompt
+  tokens than full history on the same path, with the same correct answer.
+  A real LangChain agent used 90% fewer input tokens.
+- **Qwen2.5-3B, run locally:** Aperture was the only policy whose model found
+  the planted fact, with a third of the prompt tokens. The model broke the
+  rule under every policy, though Aperture had kept it in every request.
+- **Llama-3.2-3B, run locally:** scored lower with Aperture than with full
+  history on single questions. The report traces each failure.
+
+**Claude using the skill.** In a traced study, Claude fixed an agent that
+overflows its context. Runs guided by the skill passed 64 of 66 checks, and
+66 of 66 once the skill told Claude to use the library. Runs without the
+skill passed 39 of 45 ([real-workflow-eval.md][workflow]).
+
+**Help wanted:** results from larger models. `bench/live_bench.py` runs the
+same tasks on a real model and reports billed tokens. A cheap model costs a
+few cents ([share your results][live-issue]):
+
+```bash
+python bench/live_bench.py --dry-run                                    # offline check
+python bench/live_bench.py --provider openai --model <model-id> --yes   # sends requests
+```
 
 ## How it compares
 
-| | Drops old messages | Keeps task and constraints | Archives and recalls dropped content | Keeps tool pairs valid | Provider-agnostic | Runs client-side |
+| | Drops old messages | Keeps task and rules | Archives and restores | Keeps tool pairs valid | Any provider | Runs on your side |
 |---|---|---|---|---|---|---|
-| Naive truncation / `trim_messages` | yes | no | no | if you are careful | yes | yes |
-| Observation masking | tool output only | yes (keeps all turns) | no | yes | yes | yes |
-| Anthropic context editing (`clear_tool_uses`) | tool results | yes | no (the memory tool is separate) | yes | Anthropic only | no, server-side |
-| Agent frameworks with offloading (LangChain Deep Agents, Haystack, Pydantic AI Harness) | yes, by several strategies | some, with a pin option | yes, when the model asks for it | yes | the framework's providers | yes |
-| Provider compaction / summarization | summarizes | best effort | no | yes | per provider | varies |
-| **Aperture** | yes, under a budget | **pinned** | **yes** (search plus automatic re-admission) | yes | yes | yes |
+| Truncation (`trim_messages`) | yes | no | no | if you are careful | yes | yes |
+| Masking old tool output | tool output only | yes | no | yes | yes | yes |
+| Anthropic context editing | tool results | yes | no | yes | Anthropic only | no |
+| Frameworks with offloading (LangChain Deep Agents, Haystack, Pydantic AI Harness) | yes | some, with a pin option | when the model asks | yes | their providers | yes |
+| Provider compaction | summarizes | best effort | no | yes | per provider | varies |
+| **Aperture** | yes, within a budget | **pinned** | **yes, automatically** | yes | yes | yes |
 
-If you only call Claude and only need tool-result clearing, Anthropic's
-server-side context editing is the simpler choice, and it keeps Claude's
-thinking valid. If your framework already offloads and pins, you may not need
-Aperture. It is for your own loop or a mix of providers, for rules that must
-stay in the user's own words, and for evidence that should be back in view
-before the model answers, without the model having to ask. Other tools change
-quickly: this table is from their documentation in December 2026.
-[references/integration.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md) (Pattern 6) explains
-how to combine them.
+If you only call Claude and only need old tool results cleared, Anthropic's
+server-side context editing is simpler, and it keeps Claude's thinking valid.
+If your framework already offloads and pins, you may not need Aperture. It is
+for your own loop or a mix of providers, for rules that must stay in the
+user's own words, and for evidence that should be back before the model
+answers. This table is from each tool's documentation in December 2026.
+[Pattern 6][p6] shows how to combine Aperture with provider features.
 
-## The proof (reproducible, not quoted)
+## Limitations
 
-`python scripts/run_eval.py` runs 5 context policies on 17 task families,
-with 2 model behaviors, in 7 languages:
-
-| Arm | Task success | Token savings | Constraint survival |
-|---|---|---|---|
-| Full history (baseline) | 1.00 except injection | 0% | 100% |
-| Naive truncation | **0.00** | 48-84% | 0% |
-| Observation masking | **0.00 on aggregate, injection and the 6 word-search families** | 27-60% | 100% |
-| **Aperture** | **1.00 on all 17** | **34-73%** | **100%** |
-
-> These are deterministic stub models. They answer when the evidence is in
-> context and make something up (or say UNKNOWN) when it is not. The suite
-> proves the curation **mechanisms**. It is not a live-model benchmark; for
-> that, see below.
-
-The suite also checks:
-
-- Every curated list is API-valid: no orphaned tool messages, and pairs leave
-  together.
-- An Anthropic-native 40-call loop stays within budget (84% saved).
-- Re-admitted evidence keeps its taint and provenance.
-- A restored checkpoint is still searchable.
-
-Known limits are printed as `LIMIT` rows instead of being hidden. Signature
-taint, for example, misses a paraphrased injection.
-
-Why 34-73% and not a bigger number: the window stays append-only between
-compactions so the prompt cache stays valid. Aperture trades some raw token
-savings for cache hits; `cost_estimate()` shows which regime you are in. Full
-report: [results/eval-report.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/eval-report.md).
-
-### Real-workflow evaluation
-
-[results/real-workflow-eval.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-workflow-eval.md) records a
-traced study. Claude, with and without this skill, fixed an agent that
-overflows its context. Each fix then ran a 45-tool-call session with a
-planted fact and a safety rule, on the original logs and on two held-out log
-formats.
-
-- With the skill: 64/66 checks passed. Without it: 39/45.
-- None of those three skill-guided runs used the runtime, so 0.10.1 told the
-  skill to use or vendor it. Re-run with that SKILL.md: 3 of 3 vendored the
-  runtime unmodified and scored 66/66.
-- The one-line `wrap_openai` / `wrap_anthropic` integration passed every
-  check on every variant.
-- The study also found three runtime bugs, fixed in 0.10.1.
-
-It's a small study (one run per cell), so read it as a trace, not a
-benchmark. Reproduce with `python bench/workflow_eval/run.py --references --solutions`.
-
-### Real models in a real loop
-
-[results/real-model-evidence.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-model-evidence.md) is the
-first run with real models deciding every step: Qwen2.5-3B and
-Llama-3.2-3B on a laptop CPU through llama.cpp, driven by
-`bench/agent_loop.py` (a 3-turn ops session: read 20 log batches, answer a
-needle question, refuse a rule-breaking request) through the real
-`wrap_openai` wrapper. With Qwen2.5-3B:
-
-| arm | needle answered | prompt tokens, all calls | re-processed by the server | wall time |
-|---|---|---|---|---|
-| keep everything | no ("29") | 46,786 | 11,125 | 19.0 min |
-| last 8 messages | no (lost the task) | 1,616 | 81 | 1.8 min |
-| **`wrap_openai`** | **yes (KX-29)** | **15,167** | **6,100** | **7.9 min** |
-
-The full-history request held the evidence too; the 3B model missed it in
-11.7k tokens and found it in Aperture's 1.6k. Every arm restarted prod-db:
-the harness verified the rule was in every Aperture request, so that is the
-small model ignoring a rule it could see. Llama-3.2-3B could not run the
-workflow under any policy (its tool calls failed the server's parser), and
-in the single-call benchmark it scored lower with Aperture than with full
-history; the report traces each failure to the model or the grader, with
-the evidence present in Aperture's request. One session per arm on small
-models: read it as a trace.
-
-**Gemini (hosted API, free tier).** On Gemini 3.5 Flash-Lite the same
-45-batch workflow answered correctly and kept the rule with Aperture, using
-23,769 prompt tokens where keeping everything used 220,501 on the same
-4-call path (-89%). A real LangChain v1 agent (`create_agent` +
-`ChatGoogleGenerativeAI`) reading 12 batches at a 1,500-token budget
-exposed two bugs in 0.12.0 - the newest tool result was dropped and nothing
-recorded the earlier reads, so the agent re-read batches 0 and 1 until its
-step limit. Fixed in 0.13.0: the same agent read each batch once, answered
-from re-admitted evidence, kept all 12 thought signatures, and used 12,118
-input tokens where no middleware used 119,921 (-90%). Details and every
-caveat: [results/real-model-evidence.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-model-evidence.md).
-
-### Live benchmark: help wanted
-
-`bench/live_bench.py` runs the same tasks and policies against a **real
-model** and reports the token counts the **provider bills**:
-
-```bash
-python bench/live_bench.py --dry-run                                    # offline harness check
-python bench/live_bench.py --provider openai --model gpt-4o-mini --yes  # a few cents
-python bench/live_bench.py --provider anthropic --model <model-id> --yes
-python bench/live_bench.py --provider openai --base-url http://localhost:11434/v1 \
-    --model llama3.1 --api-key-env NONE --yes                           # local, free
-```
-
-Without `--yes` it only prints the plan and sends nothing. Please
-[share your results](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/new?template=live_bench_result.md).
-Real-model numbers from many providers are the most valuable contribution
-right now.
-
-## Provider coverage
-
-`curate_messages` detects the wire shape by its form and returns the list
-**in the same shape**:
-
-| Provider | Native shape | Handling |
-|---|---|---|
-| OpenAI, Azure OpenAI | Chat Completions, Responses | `tool_calls` pairing in both directions, content parts |
-| Anthropic | `tool_use` / `tool_result` blocks | old results cleared in place (pairing kept); `split_system()` |
-| Google Gemini | `contents` / `parts`, role `model` | `functionResponse` cleared in place; images counted |
-| AWS Bedrock Converse | `toolUse` / `toolResult` | `toolResult` cleared in place (same `toolUseId`) |
-| Ollama | id-less `tool_calls` | round-trip |
-| Cohere v2 | typed content lists | round-trip + lint |
-| Groq, Together, DeepSeek, Mistral, vLLM, llama.cpp, OpenRouter, ... | OpenAI-compatible | same as OpenAI |
-
-Multilingual: script-aware token estimates and retrieval for Chinese,
-Japanese and Korean, Arabic, Urdu and Persian, Hindi and other Devanagari,
-Cyrillic, Greek, Hebrew and accented Latin. Search ignores accents, Arabic and
-Persian letter variants and digit style, so "boveda" finds "bóveda" and 45
-finds ۴۵; the text itself is sent unchanged. The deterministic retrieval tasks
-cover English, Chinese, Spanish, Arabic, Hindi, Urdu and Persian.
-
-## Security model
-
-- Tool output is never promoted to a protected instruction. Content that
-  matches injection signatures is taint-marked.
-  `taint_all_tool_output=True` spotlights all tool output.
-- Re-admitted and summarized content is emitted inside a provenance
-  envelope, so recalled data cannot pose as a new user instruction.
-- **This is not a prompt-injection defense.** It lowers risk; it cannot make
-  a model obey. Keep consequential actions behind deterministic checks.
-  Details: [references/security-model.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/security-model.md).
-  To report a vulnerability, see [SECURITY.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SECURITY.md).
-
-## Honest scope
-
-- Archive search matches words, not meaning. A question that shares no rare
-  word with the evidence will not bring it back, unless you pass your own
-  embedding function:
-  [searching by meaning](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#searching-by-meaning-optional).
-- `estimate_tokens` is a character-based estimator. Calibrate it against
-  your provider with `calibrate_token_counter()`, or pass your own counter:
-  [recipes](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/tuning.md#calibrating-token-counts). Logs and compact JSON
-  can count 1.5-1.8 times higher than it says.
-- On short sessions with strong provider caching, full history is often the
+- **Not a prompt-injection defense.** Tool output is never promoted to an
+  instruction, and suspicious content is marked as untrusted. That lowers the
+  risk, but it cannot make a model obey. Keep consequential actions behind
+  deterministic checks ([security model][security]).
+- **Rule detection is pattern matching.** It finds 219 of 224 plainly stated
+  rules in the test lists. Short user messages are kept anyway, which covers
+  most loosely worded rules. Put rules that must hold in the system prompt.
+- **Search matches words, not meaning,** unless you pass an embedding
+  function ([search by meaning][meaning]).
+- **Token counts are estimates.** Calibrate them for your provider
+  ([recipes][recipes]). Logs and compact JSON can cost 1.5-1.8 times more
+  tokens than estimated.
+- **Short sessions:** with strong prompt caching, full history is often the
   cheapest option.
-- Current Claude models tie their thinking to an unchanged history, so each cut
-  costs Claude the reasoning of the turns behind it:
-  [thinking blocks](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#thinking-blocks).
+- **Claude's thinking:** current Claude models accept thinking blocks only
+  after an unchanged history, so each cut removes the reasoning before it
+  ([thinking blocks][thinking]).
+- **Not yet tested on large frontier models.** See
+  [Results](https://github.com/SaqibMehdi123/aperture-context-engineering#results).
+
+To report a vulnerability, see [SECURITY.md][security-policy].
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Integration patterns][integration] | every provider and framework, step by step |
+| [Tuning][tuning] | budgets, thresholds, calibrating token counts |
+| [Architecture][architecture] | how the engine decides what to keep |
+| [Security model][security] | guarantees and non-guarantees |
+| [Agent playbook][playbook] | context rules for agents that cannot run code |
+| [SKILL.md][skill] | the Claude skill |
+| [Project plan][project] | goals, known gaps and the research behind them |
+| [Changelog][changelog] | every change, with measurements |
+
+## Roadmap
+
+Aperture is in beta. The public API may still change before 1.0, and every
+change is listed in the [changelog][changelog]. Next:
+
+- Results from large models, including Claude with thinking ([#4][issue4])
+- Skip a cut that saves too little to be worth breaking the prompt cache
+- Retry once at a lower budget after a context-overflow error
+- Match word forms in search, so "restarted" finds "restart"
+
+The full list is in [ROADMAP.md][roadmap].
 
 ## Contributing
 
-Contributions are welcome: live benchmark results, new task families, new
-languages, new provider shapes and framework adapters. Start with [CONTRIBUTING.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CONTRIBUTING.md) and
-[ROADMAP.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md), and look for `good first issue`. Questions go to
-[Discussions](https://github.com/SaqibMehdi123/aperture-context-engineering/discussions).
+Contributions are welcome, especially live benchmark results, new task
+families, languages, provider formats and framework adapters. Start with
+[CONTRIBUTING.md][contributing] and look for `good first issue`.
 
-If Aperture saves you tokens, a star helps other builders find it.
+```bash
+git clone https://github.com/SaqibMehdi123/aperture-context-engineering.git
+cd aperture-context-engineering
+pip install -e ".[dev]"
+python -m pytest -q             # tests
+python scripts/run_eval.py      # deterministic evaluation; must show no FAIL rows
+```
+
+Questions and bug reports go to [Issues][issues]. Please follow the
+[code of conduct][coc].
 
 ## License
 
-[MIT](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/LICENSE) © 2026 Saqib Mehdi. Not affiliated with or endorsed by
+[MIT][license] © 2026 Saqib Mehdi. Not affiliated with or endorsed by
 Anthropic, OpenAI or Google.
+
+[pyproject]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml
+[license]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/LICENSE
+[study]: https://arxiv.org/abs/2606.22528
+[skill]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SKILL.md
+[integration]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md
+[p0]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-0-wrap-the-sdk-client-one-line
+[p1]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-1-openai-style-messages-loop-the-most-common-shape
+[p4]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-4-langchain-v1-agents-and-langgraph-state-graphs
+[p6]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-6-anthropic-native-messages-api
+[p8]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-8-openai-agents-sdk
+[p9]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#pattern-9-claude-agent-sdk
+[storage]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#storing-the-archive-file-expiry-deletion-redaction
+[meaning]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#searching-by-meaning-optional
+[thinking]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#thinking-blocks
+[tuning]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/tuning.md
+[recipes]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/tuning.md#calibrating-token-counts
+[architecture]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/architecture.md
+[security]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/security-model.md
+[playbook]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/agent-playbook.md
+[security-policy]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SECURITY.md
+[project]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/docs/PROJECT.md
+[changelog]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CHANGELOG.md
+[roadmap]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md
+[contributing]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CONTRIBUTING.md
+[coc]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CODE_OF_CONDUCT.md
+[eval]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/eval-report.md
+[real]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-model-evidence.md
+[workflow]: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/results/real-workflow-eval.md
+[live-issue]: https://github.com/SaqibMehdi123/aperture-context-engineering/issues/new?template=live_bench_result.md
+[issue4]: https://github.com/SaqibMehdi123/aperture-context-engineering/issues/4
+[issues]: https://github.com/SaqibMehdi123/aperture-context-engineering/issues

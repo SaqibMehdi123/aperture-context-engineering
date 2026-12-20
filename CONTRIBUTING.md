@@ -45,8 +45,8 @@ import.
    the most useful thing anyone can add.
 2. **A new task family** for the eval: a failure mode we do not test yet.
 3. **A new provider wire shape**, or a fix to an existing one.
-4. **Framework middleware** (LangGraph, OpenAI Agents SDK, Claude Agent
-   SDK, LlamaIndex): see [ROADMAP.md](ROADMAP.md).
+4. **A framework adapter** we do not have yet, such as LlamaIndex: see
+   [ROADMAP.md](ROADMAP.md).
 
 Look for issues labelled `good first issue`.
 

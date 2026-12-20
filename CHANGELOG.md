@@ -227,6 +227,9 @@
 
 ### Other
 
+- Rewrote the README: a runnable quick start that needs no API key, a
+  diagram of what the model sees, a table of integrations, and a note on
+  which features are not released yet. The PyPI summary is now one sentence.
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five
   seeds, both stub models recover the code with Aperture and miss it
   with naive truncation. No changes to the runtime.

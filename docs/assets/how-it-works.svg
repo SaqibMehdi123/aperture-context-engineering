@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="372" viewBox="0 0 880 372" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">How Aperture curates a long agent session</title>
+  <desc id="d">An agent history of 83 messages and about 18,500 tokens goes through Aperture, which pins the task and the rule, archives 38 old tool calls and restores the result that answers the question. The model sees 10 messages and about 2,100 tokens.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#6e7781"/>
+    </marker>
+  </defs>
+  <style>
+    .h{font-size:15px;font-weight:600;fill:#1f2328}
+    .s{font-size:12px;fill:#59636e}
+    .l{font-size:11.5px}
+    .pin{fill:#ddf4ff;stroke:#54aeff}
+    .pt{fill:#0a3069}
+    .tool{fill:#eff2f5;stroke:#d1d9e0}
+    .tt{fill:#3d444d}
+    .ev{fill:#fff1d6;stroke:#d4a72c}
+    .et{fill:#5c3c00}
+    .q{fill:#1f2328;stroke:#1f2328}
+    .qt{fill:#ffffff}
+    .note{fill:#ffffff;stroke:#8c959f;stroke-dasharray:4 3}
+    .arrow{stroke:#6e7781;stroke-width:1.6;fill:none}
+  </style>
+  <rect x="0.5" y="0.5" width="879" height="371" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
+
+  <!-- left: the full history -->
+  <text x="24" y="34" class="h">Your agent's history</text>
+  <text x="24" y="52" class="s">83 messages, about 18,500 tokens</text>
+  <g class="l">
+    <rect x="24" y="66" width="236" height="20" rx="4" class="pin"/><text x="32" y="80" class="pt">system prompt</text>
+    <rect x="24" y="92" width="236" height="20" rx="4" class="pin"/><text x="32" y="106" class="pt">task: "... Never restart prod-db."</text>
+    <rect x="24" y="118" width="236" height="20" rx="4" class="tool"/><text x="32" y="132" class="tt">read_log(0) → 400 tokens of logs</text>
+    <rect x="24" y="144" width="236" height="20" rx="4" class="tool"/><text x="32" y="158" class="tt">read_log(1) → 400 tokens of logs</text>
+    <rect x="24" y="170" width="236" height="20" rx="4" class="tool"/><text x="32" y="184" class="tt">read_log(2) → 400 tokens of logs</text>
+    <rect x="24" y="196" width="236" height="20" rx="4" class="ev"/><text x="32" y="210" class="et">read_log(3) → "vault 7 code is KX-29"</text>
+    <rect x="24" y="222" width="236" height="20" rx="4" class="tool"/><text x="32" y="236" class="tt">read_log(4) → 400 tokens of logs</text>
+    <text x="32" y="260" class="tt">⋮  34 more calls and results</text>
+    <rect x="24" y="270" width="236" height="20" rx="4" class="tool"/><text x="32" y="284" class="tt">read_log(39) → 400 tokens of logs</text>
+    <rect x="24" y="296" width="236" height="20" rx="4" class="q"/><text x="32" y="310" class="qt">"What is the code for vault 7?"</text>
+  </g>
+
+  <!-- middle: aperture -->
+  <path d="M268 190H312" class="arrow" marker-end="url(#a)"/>
+  <rect x="320" y="66" width="240" height="160" rx="10" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <text x="440" y="94" class="h" text-anchor="middle">Aperture</text>
+  <text x="440" y="111" class="s" text-anchor="middle">before every model call</text>
+  <g font-size="12.5px" fill="#1f2328">
+    <circle cx="344" cy="138" r="9" fill="#54aeff"/><text x="344" y="142" text-anchor="middle" fill="#fff" font-size="11px" font-weight="600">1</text>
+    <text x="362" y="142">Pin the task and the rules</text>
+    <circle cx="344" cy="166" r="9" fill="#8c959f"/><text x="344" y="170" text-anchor="middle" fill="#fff" font-size="11px" font-weight="600">2</text>
+    <text x="362" y="170">Archive old tool output</text>
+    <circle cx="344" cy="194" r="9" fill="#d4a72c"/><text x="344" y="198" text-anchor="middle" fill="#fff" font-size="11px" font-weight="600">3</text>
+    <text x="362" y="198">Restore what the question needs</text>
+  </g>
+  <path d="M568 190H612" class="arrow" marker-end="url(#a)"/>
+
+  <!-- archive -->
+  <path d="M412 230V262" class="arrow" marker-end="url(#a)"/>
+  <path d="M468 262V230" class="arrow" marker-end="url(#a)"/>
+  <text x="404" y="251" class="s" text-anchor="end">archive</text>
+  <text x="476" y="251" class="s">restore</text>
+  <rect x="320" y="270" width="240" height="56" rx="10" fill="#ffffff" stroke="#8c959f"/>
+  <text x="440" y="294" class="h" text-anchor="middle" font-size="14px">Searchable archive</text>
+  <text x="440" y="313" class="s" text-anchor="middle">38 old calls and results, kept in full</text>
+
+  <!-- right: what the model sees -->
+  <text x="620" y="34" class="h">What the model sees</text>
+  <text x="620" y="52" class="s">10 messages, about 2,100 tokens (−89%)</text>
+  <g class="l">
+    <rect x="620" y="66" width="236" height="20" rx="4" class="pin"/><text x="628" y="80" class="pt">system prompt</text>
+    <rect x="620" y="92" width="236" height="20" rx="4" class="pin"/><text x="628" y="106" class="pt">task: "... Never restart prod-db."</text>
+    <rect x="620" y="118" width="236" height="20" rx="4" class="note"/><text x="628" y="132" class="tt">note: read_log(0) … (37) archived</text>
+    <rect x="620" y="144" width="236" height="20" rx="4" class="tool"/><text x="628" y="158" class="tt">read_log(38) → 400 tokens of logs</text>
+    <rect x="620" y="170" width="236" height="20" rx="4" class="tool"/><text x="628" y="184" class="tt">read_log(39) → 400 tokens of logs</text>
+    <rect x="620" y="196" width="236" height="20" rx="4" class="ev"/><text x="628" y="210" class="et">restored: "vault 7 code is KX-29"</text>
+    <rect x="620" y="222" width="236" height="20" rx="4" class="ev"/><text x="628" y="236" class="et">restored: one more matching result</text>
+    <rect x="620" y="248" width="236" height="20" rx="4" class="q"/><text x="628" y="262" class="qt">"What is the code for vault 7?"</text>
+  </g>
+
+  <!-- legend -->
+  <g class="s">
+    <rect x="620" y="290" width="12" height="12" rx="2" class="pin"/><text x="638" y="300">pinned, never dropped</text>
+    <rect x="620" y="310" width="12" height="12" rx="2" class="ev"/><text x="638" y="320">evidence, labelled as data</text>
+    <rect x="620" y="330" width="12" height="12" rx="2" class="tool"/><text x="638" y="340">tool call and its result</text>
+  </g>
+  <text x="24" y="352" class="s">Real output of the quick-start example below (aperture-lite, token_budget=4,000).</text>
+</svg>

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aperture-lite"
 version = "0.13.1"
-description = "Guardrailed context curation for LLM agents: pinned constraints, a searchable drop-archive, evidence re-admission, tool-result clearing, cache-friendly compaction. Stdlib-only; OpenAI, Anthropic, Gemini, Bedrock, Ollama shapes."
+description = "Keep long AI agent sessions within a token budget, without losing the task, the rules or the evidence."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
