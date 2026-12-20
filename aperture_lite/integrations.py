@@ -44,6 +44,7 @@ import dataclasses
 import inspect
 import json
 import logging
+import re
 from typing import Any, Callable, Generator, Iterator
 
 from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest, _not_thinking, _thinking_marks
@@ -68,6 +69,9 @@ class ApertureHandle:
         # arguments, the result's tokens, and the `usage` of the response that
         # asked: those tokens are billed but not in the response you get
         self.recalls: list[dict[str, Any]] = []
+        # requests the provider rejected as too long, each retried once at a
+        # lower budget that the rest of the conversation keeps
+        self.overflows: list[dict[str, Any]] = []
 
     def use(self, curator: MessageCurator) -> None:
         """Switch to another conversation's MessageCurator."""
@@ -120,6 +124,89 @@ class _Forward:
 
     def __repr__(self) -> str:
         return f"<aperture-wrapped {self._target!r}>"
+
+
+# -- context-overflow errors: one retry at a lower budget ----------------------
+# What providers say when the request is longer than the model takes (the
+# estimate can be low: logs and compact JSON count up to 1.8x more tokens).
+_OVERFLOW_RE = re.compile(
+    r"context_length_exceeded|maximum context length|prompt is too long|input is too long"
+    r"|exceeds? the (?:model's )?context window|input token count|contextwindowexceeded"
+    r"|request contains \(?\d+\)? tokens",
+    re.IGNORECASE,
+)
+# (tokens sent, the limit), and for OpenAI the part asked for the answer
+_OVERFLOW_SIZES = (
+    re.compile(r"prompt is too long: (?P<sent>\d+) tokens > (?P<limit>\d+)", re.IGNORECASE),
+    re.compile(r"maximum context length is (?P<limit>\d+) tokens.*?(?:resulted in|requested) (?P<sent>\d+) tokens"
+               r"(?: \((?P<input>\d+) in the messages, (?P<output>\d+) in the completion\))?",
+               re.IGNORECASE | re.DOTALL),
+    re.compile(r"input token count \((?P<sent>\d+)\) exceeds the maximum number of tokens allowed \((?P<limit>\d+)\)",
+               re.IGNORECASE),
+)
+_OVERFLOW_UNKNOWN_SCALE = 0.7  # when the error gives no sizes
+
+
+def _overflow_scale(exc: BaseException) -> float | None:
+    """How much the input must shrink after `exc`, or None when it is not a
+    context-overflow error (a rate limit also talks about tokens)."""
+    if _get(exc, "status_code") == 429:
+        return None
+    text = f"{type(exc).__name__}: {exc}"
+    if not _OVERFLOW_RE.search(text):
+        return None
+    for pattern in _OVERFLOW_SIZES:
+        m = pattern.search(text)
+        if m:
+            size = m.groupdict()
+            sent, limit = int(size.get("input") or size["sent"]), int(size["limit"]) - int(size.get("output") or 0)
+            if sent > 0 and limit > 0:
+                return max(0.3, min(0.9, 0.9 * limit / sent))
+    return _OVERFLOW_UNKNOWN_SCALE
+
+
+def _lower_budget(mc: MessageCurator, exc: BaseException, overflows: list[dict[str, Any]]) -> bool:
+    """After a context-overflow error, lower the budget for this conversation
+    and return True; for any other error return False."""
+    scale = _overflow_scale(exc)
+    ap = mc.curator
+    if scale is None or ap.token_budget <= _MIN_BUDGET:
+        return False
+    sent = ap.window.total_tokens() + ap.tool_tokens
+    budget = max(_MIN_BUDGET, min(ap.token_budget - 1, int(sent * scale)))
+    overflows.append({"error": str(exc)[:300], "budget_before": ap.token_budget, "budget_after": budget})
+    logging.getLogger("aperture_lite").warning(
+        "the provider rejected the request as too long; retrying once with token_budget=%d", budget)
+    ap.token_budget = budget
+    mc._cfg["token_budget"] = budget  # noqa: SLF001 - kept after a replay too
+    return True
+
+
+_MIN_BUDGET = 256
+
+
+def _retry_overflow(handle: ApertureHandle, send: Callable[[], Any]) -> Any:
+    """`send()`, and once more at a lower budget if the provider says the
+    request was too long. Works for sync and async clients."""
+    try:
+        result = send()
+    except Exception as exc:  # noqa: BLE001 - re-raised unless it is an overflow
+        if not _lower_budget(handle.curator, exc, handle.overflows):
+            raise
+        return send()
+    if inspect.isawaitable(result):
+        return _retry_overflow_async(handle, result, send)
+    return result
+
+
+async def _retry_overflow_async(handle: ApertureHandle, pending: Any, send: Callable[[], Any]) -> Any:
+    try:
+        return await pending
+    except Exception as exc:  # noqa: BLE001 - re-raised unless it is an overflow
+        if not _lower_budget(handle.curator, exc, handle.overflows):
+            raise
+        result = send()
+        return await result if inspect.isawaitable(result) else result
 
 
 # -- archive_tool=True: answering archive_search calls -------------------------
@@ -297,13 +384,16 @@ class _OpenAICompletions(_Forward):
         items = kwargs.get(shape.key)
         if not (isinstance(items, list) and items):
             return self._target.create(*args, **kwargs)
-        search = _offers_search(handle, shape, kwargs)
-        if search:
-            kwargs = _with_search(shape, kwargs)
-        kwargs[shape.key] = handle.curate(items, _sent_beside(kwargs))
-        if search:
-            return _send(self._target.create, args, _answer_searches(handle, shape, kwargs))
-        return self._target.create(*args, **kwargs)
+
+        def send() -> Any:
+            search = _offers_search(handle, shape, kwargs)
+            sent = _with_search(shape, kwargs) if search else dict(kwargs)
+            sent[shape.key] = handle.curate(items, _sent_beside(sent))
+            if search:
+                return _send(self._target.create, args, _answer_searches(handle, shape, sent))
+            return self._target.create(*args, **sent)
+
+        return _retry_overflow(handle, send)
 
 
 class _OpenAIChat(_Forward):
@@ -366,10 +456,13 @@ class _AnthropicMessages(_Forward):
         return {**kwargs, "messages": turns}
 
     def create(self, *args: Any, **kwargs: Any) -> Any:
-        if kwargs.get("messages") and _offers_search(self._handle, _AnthropicShape, kwargs):
-            kwargs = self._curated_kwargs(_with_search(_AnthropicShape, kwargs))
-            return _send(self._target.create, args, _answer_searches(self._handle, _AnthropicShape, kwargs))
-        return self._target.create(*args, **self._curated_kwargs(kwargs))
+        def send() -> Any:
+            if kwargs.get("messages") and _offers_search(self._handle, _AnthropicShape, kwargs):
+                sent = self._curated_kwargs(_with_search(_AnthropicShape, kwargs))
+                return _send(self._target.create, args, _answer_searches(self._handle, _AnthropicShape, sent))
+            return self._target.create(*args, **self._curated_kwargs(kwargs))
+
+        return _retry_overflow(self._handle, send)
 
     def stream(self, *args: Any, **kwargs: Any) -> Any:
         return self._target.stream(*args, **self._curated_kwargs(kwargs))
@@ -820,6 +913,7 @@ def aperture_middleware(*, max_threads: int = 1024, archive_tool: bool = False, 
             super().__init__()
             self.threads: dict[str, MessageCurator] = {}
             self.last_report: CurationReport | None = None
+            self.overflows: list[dict[str, Any]] = []  # see ApertureHandle.overflows
             if archive_tool:
                 self.tools = [self._archive_tool()]
 
@@ -859,9 +953,19 @@ def aperture_middleware(*, max_threads: int = 1024, archive_tool: bool = False, 
             return request.override(messages=restored)
 
         def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
-            return handler(self._curate(request))
+            try:
+                return handler(self._curate(request))
+            except Exception as exc:  # noqa: BLE001 - re-raised unless it is an overflow
+                if not _lower_budget(self.curator_for(_current_thread_id()), exc, self.overflows):
+                    raise
+                return handler(self._curate(request))
 
         async def awrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
-            return await handler(self._curate(request))
+            try:
+                return await handler(self._curate(request))
+            except Exception as exc:  # noqa: BLE001 - re-raised unless it is an overflow
+                if not _lower_budget(self.curator_for(_current_thread_id()), exc, self.overflows):
+                    raise
+                return await handler(self._curate(request))
 
     return ApertureMiddleware()

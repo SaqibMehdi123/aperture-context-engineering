@@ -358,7 +358,8 @@ answers. This table is from each tool's documentation in December 2026.
   function ([search by meaning][meaning]).
 - **Token counts are estimates.** Calibrate them for your provider
   ([recipes][recipes]). Logs and compact JSON can cost 1.5-1.8 times more
-  tokens than estimated.
+  tokens than estimated. If the provider rejects a request as too long, the
+  wrappers and the LangChain middleware retry once at a smaller budget.
 - **Short sessions:** with strong prompt caching, full history is often the
   cheapest option.
 - **Claude's thinking:** current Claude models accept thinking blocks only
@@ -388,7 +389,7 @@ Aperture is in beta. The public API may still change before 1.0, and every
 change is listed in the [changelog][changelog]. Next:
 
 - Results from large models, including Claude with thinking ([#4][issue4])
-- Retry once at a lower budget after a context-overflow error
+- A thin adapter for LlamaIndex chat memory
 
 The full list is in [ROADMAP.md][roadmap].
 

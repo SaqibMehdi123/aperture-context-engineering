@@ -95,6 +95,24 @@
 - **Measured:** `scripts/run_eval.py` gives the same results as before, and
   the workflow references still pass every check. Speed is unchanged.
 
+### One retry after a context-overflow error
+
+- Token counts are estimates, and logs or compact JSON can count up to 1.8x
+  more than estimated, so a budget set close to the model's limit could still
+  be rejected as too long. When the provider says the request is too long,
+  `wrap_openai` (chat and Responses), `wrap_anthropic` and
+  `aperture_middleware` now curate again at a smaller budget and send once
+  more. A second overflow error is raised as before.
+- The new budget comes from the sizes in the error message when it has them
+  (OpenAI, Anthropic, Gemini), with a 10% margin, or 70% of what was sent
+  when it does not. It stays in place for the rest of the conversation.
+- Each retry is listed in `client.aperture.overflows` (or `mw.overflows`)
+  with the error and the budget before and after, and logged as a warning on
+  the `aperture_lite` logger. Rate limits (429) and other errors are not
+  retried.
+- **Known limit:** streamed Anthropic requests (`messages.stream`) are not
+  retried.
+
 ### The eval tests language search
 
 - Six new families, `words_zh/es/ar/hi/ur/fa`, ask for a fact by name, with no

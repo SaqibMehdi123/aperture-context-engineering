@@ -20,7 +20,6 @@ The reasons, and what is already done, are in
 
 ## Next
 
-- **One retry after a context-overflow error,** at a lower budget.
 - **LlamaIndex chat memory,** as a thin adapter with a fake-framework test.
 - **More languages in the eval**
   ([#10](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/10),
