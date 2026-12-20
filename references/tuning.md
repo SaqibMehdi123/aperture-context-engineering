@@ -87,28 +87,91 @@ setting `compact_high` below 0.5. Since 0.9 `threshold` defaults to
 
 ## Calibrating token counts
 
-The built-in estimator is deterministic and script-aware (ASCII ~4
-chars/token; Arabic, Urdu, Devanagari, Cyrillic, Greek, Hebrew ~2
-chars/token; CJK ~1 token/char) but modern tokenizers count word-heavy
-English ~1.3-1.5x higher. Budgets set in "real" tokens therefore overflow.
-Two fixes:
+The built-in estimator is deterministic and knows scripts, not tokenizers
+(ASCII ~4 chars/token; Arabic, Urdu, Devanagari, Cyrillic, Greek, Hebrew ~2;
+CJK ~1). How far off it is depends on the content. Against OpenAI's
+`o200k_base`, real count divided by estimate:
+
+| English prose | Python code | Indented JSON | Compact JSON | Log lines | Arabic script | Hindi | Chinese |
+|---|---|---|---|---|---|---|---|
+| 1.0 | 0.95 | 1.2 | 1.5 | 1.8 | 0.6 | 0.45 | 0.75 |
+
+So an agent that reads logs or JSON can go well over a budget meant in real
+tokens, and Claude and Gemini count differently again. Fit the estimator to
+your own transcripts, once at process start and before creating curators: the
+counter is process-wide, and spans cache their counts.
+
+First, collect about 20 samples from a real transcript (JSON Lines, one message
+per line), and check the fit on samples it has not seen:
 
 ```python
-from aperture_lite import calibrate_token_counter, set_token_counter
+import json
+import random
+from aperture_lite import calibrate_token_counter, estimate_tokens
 
-# 1. one ratio from provider telemetry (no dependency):
-ratio = calibrate_token_counter([
-    (prompt_text_1, resp_1.usage.input_tokens),
-    (prompt_text_2, resp_2.usage.input_tokens),
-])
+def samples(path, n=20):
+    """Up to n random texts of a transcript. Short ones are skipped: the
+    few tokens an API adds per message would distort them."""
+    with open(path, encoding="utf-8") as f:
+        contents = [json.loads(line).get("content") for line in f if line.strip()]
+    texts = [c if isinstance(c, str) else json.dumps(c, ensure_ascii=False) for c in contents if c]
+    texts = [t for t in texts if len(t) > 400]
+    return random.Random(0).sample(texts, min(n, len(texts)))
 
-# 2. or an exact tokenizer:
-set_token_counter(lambda s: len(enc.encode(s)))
+def calibrate(path, count):
+    """Fit on every second sample, then check on the others."""
+    counted = [(text, count(text)) for text in samples(path)]
+    ratio = calibrate_token_counter(counted[::2], apply=False)
+    for text, true in counted[1::2]:
+        print(f"real {true:6}  built-in {estimate_tokens(text):6}  fitted {estimate_tokens(text) * ratio:6.0f}")
+    return calibrate_token_counter(counted)     # fit on all of them and switch it on
 ```
 
-Do this once at process start, before creating curators (the counter is
-process-wide and spans cache their counts). Images count `IMAGE_TOKENS`
-(1,600) each; override it for your provider.
+Then pass a `count` for your provider. If the fitted column is far off for some
+samples, your content is mixed: set a budget with some room, or use an exact
+counter.
+
+**OpenAI**, with `tiktoken` (local):
+
+```python
+import tiktoken
+
+encoding = tiktoken.get_encoding("o200k_base")      # check which one your model uses
+calibrate("session.jsonl", lambda text: len(encoding.encode(text, disallowed_special=())))
+```
+
+**Anthropic** (one request per sample; do not use `tiktoken` for Claude):
+
+```python
+from anthropic import Anthropic
+
+client = Anthropic()
+calibrate("session.jsonl", lambda text: client.messages.count_tokens(
+    model="claude-opus-5-5",                        # the model you call
+    messages=[{"role": "user", "content": text}],
+).input_tokens)
+```
+
+**Gemini** (one request per sample):
+
+```python
+from google import genai
+
+client = genai.Client()
+calibrate("session.jsonl", lambda text: client.models.count_tokens(
+    model="YOUR_MODEL",                             # the model you call
+    contents=text,
+).total_tokens)
+```
+
+The last two send the sample texts to the provider.
+
+An exact local tokenizer can also replace the estimator:
+`set_token_counter(lambda text: len(encoding.encode(text, disallowed_special=())))`.
+It is slower, and a window can end up to about 1% over budget, because token
+counts of parts do not add up exactly; `over_budget` reports it.
+
+Images count `IMAGE_TOKENS` (1,600) each; override it for your provider.
 
 ## Recipes
 

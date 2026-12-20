@@ -361,9 +361,10 @@ def calibrate_token_counter(
     `samples` are (text, true_token_count) pairs - e.g. the exact prompt
     text of a few calls and `usage.input_tokens` from the provider
     response, or counts from the provider's token-counting endpoint. The
-    char-based estimator undercounts word-heavy English by ~1.3-1.5x on
-    modern tokenizers, which silently overflows budgets; one ratio fixes
-    most of that without adding a dependency.
+    char-based estimator is about right for English prose and code, but
+    counts logs and compact JSON 1.5-1.8x too low (measured with o200k_base),
+    which silently overflows budgets; one ratio fixes most of that without
+    adding a dependency. Recipes: references/tuning.md.
 
     Returns the fitted ratio (true / estimated). With `apply=True` the
     process-wide counter becomes `ceil(estimate * ratio)` (same caveats as
@@ -826,8 +827,17 @@ def _cumulative_tokens(text: str) -> list[int]:
     return counts
 
 
+def _in_builtin_tokens(text: str, tokens: int) -> int:
+    """`tokens` of the counter in use, as built-in tokens: cuts are measured
+    with those, because another counter may be slow or not add up."""
+    if estimate_tokens is _default_estimate_tokens:
+        return tokens
+    return tokens * _default_estimate_tokens(text) // max(1, estimate_tokens(text))
+
+
 def _cut_head(text: str, max_tokens: int) -> int:
     """Largest prefix length whose token estimate is <= max_tokens."""
+    max_tokens = _in_builtin_tokens(text, max_tokens)
     counts = _cumulative_tokens(text)
     lo, hi = 0, len(text)
     while lo < hi:
@@ -841,6 +851,7 @@ def _cut_head(text: str, max_tokens: int) -> int:
 
 def _cut_tail(text: str, max_tokens: int) -> int:
     """Smallest suffix start whose token estimate is <= max_tokens."""
+    max_tokens = _in_builtin_tokens(text, max_tokens)
     counts = _cumulative_tokens(text)
     total = counts[-1]
     lo, hi = 0, len(text)
