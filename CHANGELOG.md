@@ -70,6 +70,19 @@
 - **Behaviour change:** `tokenize()` returns folded tokens ("boveda", not
   "bóveda").
 
+### Search matches word forms
+
+- "restarted", "restarting" and "restarts" now find "restart", and "rules"
+  finds "rule". Words are reduced to a stem by removing common English
+  endings; ids, codes, versions and words under 4 letters stay as they are.
+  Irregular forms ("ran", "made") still do not match. This applies to the
+  archive search, `archive_search` and the evidence the curator restores.
+- **Behaviour change:** `tokenize()` returns stems ("acces", not "access").
+  A `SQLiteArchive` file written before this change is re-indexed from its
+  stored text when it is opened.
+- **Measured:** `scripts/run_eval.py` gives the same results as before, and
+  the workflow references still pass every check. Speed is unchanged.
+
 ### The eval tests language search
 
 - Six new families, `words_zh/es/ar/hi/ur/fa`, ask for a fact by name, with no

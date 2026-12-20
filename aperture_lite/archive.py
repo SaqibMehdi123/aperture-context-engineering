@@ -30,6 +30,7 @@ import unicodedata
 from array import array
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from operator import mul
 from typing import Any, Callable, Iterable, NamedTuple, Protocol, Sequence
 
@@ -213,15 +214,50 @@ def _script_words(text: str) -> list[str]:
     return out
 
 
+_PLURAL_ES_AFTER = frozenset("sxzhi")  # boxes, batches, processes, replies
+_VOWELS = frozenset("aeiouy")
+
+
+@lru_cache(maxsize=65536)
+def stem(word: str) -> str:
+    """The search form of a folded word, so that word forms match.
+
+    "restarted", "restarting" and "restarts" all become "restart"; "rules"
+    and "rule" become "rul". It only removes letters from the end, so a
+    stem is always found inside the word it came from. Words shorter than
+    4 letters, and words with digits or underscores (ids, codes, versions),
+    are returned unchanged. Irregular forms ("ran", "made") do not match."""
+    if len(word) < 4 or not word.isascii() or not word.isalpha():
+        return word
+    w = word
+    if w.endswith("es") and len(w) >= 5 and w[-3] in _PLURAL_ES_AFTER:
+        w = w[:-2]
+    elif w.endswith("s") and w[-2] not in "sui" and len(w) >= 4:
+        w = w[:-1]
+    for suffix in ("ing", "ed"):
+        base = w[: -len(suffix)]
+        if (w.endswith(suffix) and len(base) >= 3 and not w.endswith("eed")
+                and _VOWELS.intersection(base)):
+            w = base
+            break
+    if len(w) >= 4 and w.endswith("e"):
+        w = w[:-1]
+    if len(w) >= 4 and w[-1] in "iy":
+        w = w[:-1]
+    if len(w) >= 4 and w[-1] == w[-2] and w[-1] not in _VOWELS:
+        w = w[:-1]
+    return w
+
+
 def tokenize(text: str) -> set[str]:
-    """Folded (see `fold`) ASCII word tokens minus stopwords, CJK bigrams,
-    and non-CJK script words (Arabic, Devanagari, Cyrillic, ...) minus
-    multilingual stopwords - with script punctuation (؟ ، ۔ । and friends)
-    stripped from token edges and interiors."""
+    """Folded (see `fold`) ASCII word tokens minus stopwords, reduced to their
+    `stem`; CJK bigrams; and non-CJK script words (Arabic, Devanagari,
+    Cyrillic, ...) minus multilingual stopwords - with script punctuation
+    (؟ ، ۔ । and friends) stripped from token edges and interiors."""
     if not text:
         return set()
     folded = fold(_ARABIC_ON_RE.sub(" ", text))
-    tokens = set(_TOKEN_RE.findall(folded)) - _STOPWORDS
+    tokens = set(map(stem, set(_TOKEN_RE.findall(folded)) - _STOPWORDS))
     if text.isascii():
         return tokens
     # folding turns "qu\u00e9" into "que"; plain English text keeps "solo"
@@ -632,6 +668,9 @@ class SQLiteArchive(SpanArchive):
     with `Curator.from_json(text, archive=archive)`."""
 
     persistent = True
+    # bumped whenever `tokenize` changes, so the word index of an older file
+    # is rebuilt from the stored text instead of silently missing matches
+    INDEX_VERSION = 2
 
     def __init__(self, path: Any, retriever: Retriever | None = None, **options: Any) -> None:
         super().__init__(retriever, **options)
@@ -651,6 +690,12 @@ class SQLiteArchive(SpanArchive):
                 "CREATE TABLE IF NOT EXISTS tokens (session_id TEXT, token TEXT, n INTEGER,"
                 " PRIMARY KEY (session_id, token, n)) WITHOUT ROWID")
             self._db.execute("CREATE INDEX IF NOT EXISTS tokens_n ON tokens (n)")
+            if self._db.execute("PRAGMA user_version").fetchone()[0] != self.INDEX_VERSION:
+                self._db.execute("DELETE FROM tokens")
+                rows = self._db.execute("SELECT n, session_id, content FROM spans").fetchall()
+                self._db.executemany("INSERT INTO tokens VALUES (?, ?, ?)",
+                                     [(s, t, n) for n, s, text in rows for t in sorted(tokenize(text))])
+                self._db.execute(f"PRAGMA user_version = {self.INDEX_VERSION}")
 
     def close(self) -> None:
         with self._lock:

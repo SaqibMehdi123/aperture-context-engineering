@@ -55,8 +55,9 @@ def test_multilingual_stopwords_filtered():
 
 
 def test_ascii_and_cjk_tokenization_unchanged():
-    # the v0.4 behavior must be preserved exactly
-    assert tokenize("the access code is 7051") == {"access", "code", "7051"}
+    # the v0.4 behavior, except that words are reduced to their stem
+    # (search matches word forms; see test_word_forms.py)
+    assert tokenize("the access code is 7051") == tokenize("access codes 7051") == {"acces", "cod", "7051"}
     assert "保险" in tokenize("保险库的访问代码是七零五一")
 
 

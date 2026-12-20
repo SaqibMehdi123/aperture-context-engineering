@@ -54,7 +54,7 @@ def test_estimate_tokens_deterministic():
 
 def test_tokenize_stops_stopwords():
     assert "the" not in tokenize("The access code for vault 1")
-    assert "access" in tokenize("The access code for vault 1")
+    assert tokenize("access") <= tokenize("The access code for vault 1")
     assert "1" in tokenize("vault 1")
 
 

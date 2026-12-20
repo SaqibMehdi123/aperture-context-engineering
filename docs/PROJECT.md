@@ -151,7 +151,7 @@ one:
 |---|---|---|
 | 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
 | 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
-| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Paraphrases: with an optional embedding function. Word forms: no |
+| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Paraphrases: with an optional embedding function. Word forms: regular English ones ("restarted" finds "restart"), not irregular ones ("ran") |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | yes. In the Claude Agent SDK only tool results can be changed, not the history |
 | 5 | The archive can be stored outside memory, with expiry and deletion | yes: `SQLiteArchive`, `max_age`, `delete()` |
 | 6 | Results are published for at least three large models with repeated runs, plus one public benchmark | single sessions |
