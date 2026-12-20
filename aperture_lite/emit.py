@@ -107,7 +107,7 @@ def _taint_native(data: dict[str, Any]) -> dict[str, Any]:
                     block["content"] = f"{INJECTION_MARKER}\n{c}"
                 elif isinstance(c, list):
                     block["content"] = [{"type": "text", "text": INJECTION_MARKER}] + c
-    if data.get("type") == "function_call_output" and isinstance(data.get("output"), str):
+    if str(data.get("type")).endswith("_output") and isinstance(data.get("output"), str):
         data["output"] = f"{INJECTION_MARKER}\n{data['output']}"
     return data
 
@@ -348,8 +348,7 @@ def has_orphan_tool_message(messages: list[dict[str, Any]]) -> bool:
 # arrive from OTHER tools (hand-rolled truncation loops, exports, agents).
 # --------------------------------------------------------------------------
 _VALID_ROLES = {"system", "developer", "user", "assistant", "tool", "function"}
-_VALID_ITEM_TYPES = {"function_call", "function_call_output", "message", "reasoning"}
-_VALID_BLOCK_TYPES = {"text", "image", "image_url", "input_image", "tool_use", "tool_result", "thinking", "document", "input_text", "input_json"}
+_VALID_BLOCK_TYPES = {"text", "image", "image_url", "input_image", "tool_use", "tool_result", "thinking", "document", "input_text", "input_json", "output_text", "refusal", "input_file", "redacted_thinking"}
 
 # v0.8: Gemini-native (contents/parts) items and Ollama-native id-less
 # tool_calls are RECOGNIZED so the lint describes valid provider shapes
@@ -408,6 +407,7 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
 
     open_calls: dict[str, int] = {}  # tool_call id -> index of the assistant msg
     open_tool_uses: dict[str, int] = {}  # anthropic tool_use id -> index
+    open_items: dict[str, int] = {}  # Responses call_id -> index
     open_fn_calls: dict[str, int] = {}  # gemini functionCall name -> index
     # v0.10.1: adjacency. OpenAI requires a tool_calls message to be followed
     # ONLY by its tool answers; Anthropic requires every tool_use to be
@@ -479,7 +479,12 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
                         open_fn_calls.pop(fname)
             continue
 
-        if mtype in _VALID_ITEM_TYPES:  # Responses-API item: shape is opaque here
+        if role is None and isinstance(mtype, str):  # Responses API item
+            call_id = m.get("call_id")
+            if mtype.endswith("_call") and call_id:
+                open_items[call_id] = i
+            elif mtype.endswith("_output") and call_id and open_items.pop(call_id, None) is None:
+                findings_e.append({"index": i, "code": "orphan_tool_result", "detail": f"{mtype} answers unknown/removed call {call_id!r}"})
             continue
         if role not in _VALID_ROLES:
             hint = (
@@ -570,6 +575,8 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
         findings_w.append({"index": idx, "code": "unanswered_tool_call", "detail": f"assistant tool_call {cid!r} has no tool answer (fine mid-stream; strict endpoints reject it as a final payload)"})
     for tuid, idx in open_tool_uses.items():
         findings_w.append({"index": idx, "code": "unanswered_tool_use", "detail": f"anthropic tool_use {tuid!r} has no tool_result"})
+    for cid, idx in open_items.items():
+        findings_w.append({"index": idx, "code": "unanswered_tool_call", "detail": f"Responses call {cid!r} has no output"})
     for fname, idx in open_fn_calls.items():
         findings_w.append({"index": idx, "code": "unanswered_function_call", "detail": f"Gemini functionCall {fname!r} has no functionResponse"})
     if strict:
@@ -578,6 +585,8 @@ def validate_messages(messages: Any, *, strict: bool = True) -> dict[str, Any]:
             findings_e.append({"index": idx, "code": "unanswered_tool_call_strict", "detail": f"tool_call {cid!r} unanswered (strict mode)"})
         for tuid, idx in open_tool_uses.items():
             findings_e.append({"index": idx, "code": "unanswered_tool_use_strict", "detail": f"tool_use {tuid!r} unanswered (strict mode)"})
+        for cid, idx in open_items.items():
+            findings_e.append({"index": idx, "code": "unanswered_tool_call_strict", "detail": f"Responses call {cid!r} unanswered (strict mode)"})
         for fname, idx in open_fn_calls.items():
             findings_e.append({"index": idx, "code": "unanswered_function_call_strict", "detail": f"Gemini functionCall {fname!r} unanswered (strict mode)"})
 

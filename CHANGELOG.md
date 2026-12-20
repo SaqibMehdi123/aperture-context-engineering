@@ -116,6 +116,23 @@
 - Fixed: with your own `archive=`, text from an edited or replaced history
   could still be recalled.
 
+### Fixed: SDK objects and Responses items
+
+- **SDK objects in the history.** The official examples append them as they
+  come (`messages.append(choice.message)`, `input += response.output`,
+  `"content": response.content`). With OpenAI objects every call failed open,
+  so nothing was curated. Anthropic blocks were sent as text such as
+  `"ToolUseBlock(id=...)"`, which the API rejects. They are now read as the
+  JSON their SDK sends.
+- **Responses API items.** Only function calls and their outputs were kept;
+  every other type, `reasoning` included, became an empty user message. All
+  types now go through unchanged. Reasoning, the calls or message it led to,
+  and their outputs leave the window together, as the API requires.
+- When curation fails, it now logs one warning per curator instead of only
+  setting `report.failed_open`.
+- `validate_messages` checks that Responses calls and outputs are paired.
+- Objects from the Gemini SDK are still not supported; pass dicts.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

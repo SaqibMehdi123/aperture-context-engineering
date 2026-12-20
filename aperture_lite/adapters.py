@@ -41,6 +41,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -58,6 +59,8 @@ from aperture_lite.engine import (
 )
 import aperture_lite.engine as _eng  # attribute access: set_token_counter() must take effect here too
 
+_log = logging.getLogger("aperture_lite")
+
 # Backward-compatible alias: the independent stress suite imports the
 # sniffer under its pre-0.6 private name (re-exported here).
 _looks_like_constraint = looks_like_constraint
@@ -65,6 +68,113 @@ _looks_like_constraint = looks_like_constraint
 # B3: a provider-native tool_result block whose string content exceeds this
 # many tokens is masked at ingest (head+tail excerpt; full original archived).
 _STRUCTURED_MASK_TOKENS = 400
+
+
+# -- SDK objects ---------------------------------------------------------------
+_LANGCHAIN_TYPES = {"human", "ai", "system", "tool", "function", "chat"}
+
+
+def _plain(x: Any) -> Any:
+    """SDK objects (pydantic) -> the JSON their SDK would send, at any depth.
+    The official examples append them to the history as they come."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    if not hasattr(x, "model_dump"):
+        return x
+    if type(x).__module__.startswith("google."):
+        # its JSON form encodes thought signatures in a way it cannot read back
+        raise TypeError("Gemini SDK objects are not supported; pass contents as dicts")
+    return x.model_dump(mode="json", by_alias=True, exclude_unset=True, warnings=False,
+                        exclude=getattr(x, "__api_exclude__", None))
+
+
+def _plain_message(m: Any) -> dict[str, Any]:
+    out = _plain(m)
+    if not isinstance(out, dict):
+        raise TypeError(f"cannot read a message of type {type(m).__name__}")
+    if not isinstance(m, dict) and "role" not in out and out.get("type") in _LANGCHAIN_TYPES:
+        raise TypeError("LangChain messages need aperture_middleware or langgraph_pre_model_hook")
+    return out
+
+
+# -- Responses API items ---------------------------------------------------------
+# One model answer can be several items in a row: reasoning, then the message or
+# calls it led to. The API rejects a part without the others, so an answer and
+# its tool outputs share meta["group"] and leave the window together.
+_CLEARABLE_OUTPUTS = {"function_call_output", "custom_tool_call_output",
+                      "local_shell_call_output", "apply_patch_call_output"}
+
+
+def _is_item(m: dict[str, Any]) -> bool:
+    mtype = m.get("type")
+    return isinstance(mtype, str) and "role" not in m and mtype != "message" and mtype not in _LANGCHAIN_TYPES
+
+
+def _item_kind(mtype: str) -> str:
+    """"answer" (reasoning, any call), "output" (a tool's reply), or "keep":
+    items the API may still need (compaction, references, approvals, loaded
+    tools) and types we do not know. Those never leave."""
+    if mtype.startswith("tool_search"):
+        return "keep"
+    if mtype == "reasoning" or mtype.endswith("_call"):
+        return "answer"
+    return "output" if mtype.endswith("_output") else "keep"
+
+
+def _open_group(ap: Curator) -> str | None:
+    """The group of the model answer the window ends with, if any."""
+    last = ap.window.spans[-1].meta if ap.window.spans else {}
+    return last.get("group") if last.get("item") == "answer" else None
+
+
+def _item_text(m: dict[str, Any]) -> str:
+    """Readable text of an item, for search, the archive and token counts."""
+    mtype = m["type"]
+    if mtype == "reasoning":
+        parts = [*(m.get("summary") or []), *(m.get("content") or [])]
+        return "\n".join(p["text"] for p in parts if isinstance(p, dict) and p.get("text")) or "(reasoning)"
+    if mtype == "function_call":
+        return f"Calling {m.get('name', 'tool')}({m.get('arguments', '')})"
+    out = m.get("output")
+    if mtype.endswith("_output"):
+        return (out if isinstance(out, str) else _content_str(_eng._scrub_binary(out))) or "(empty tool output)"
+    rest = {k: v for k, v in _eng._scrub_binary(m).items()
+            if k not in ("type", "id", "call_id", "status", "encrypted_content") and (k != "output" or not isinstance(v, str))}
+    return f"{mtype} {_content_str(rest)}" + (f"\n{out}" if isinstance(out, str) else "")
+
+
+def _ingest_item(ap: Curator, m: dict[str, Any]) -> None:
+    """One Responses item, sent on exactly as it came."""
+    mtype = m["type"]
+    kind = _item_kind(mtype)
+    call_id = m.get("call_id")
+    meta = {"provider_native": "responses", "item": kind}
+    group = _open_group(ap)
+    if kind == "output":
+        group = next((s.meta["group"] for s in reversed(ap.window.spans)
+                      if call_id and s.meta.get("call_id") == call_id and s.meta.get("item") == "answer"), None)
+    elif kind == "answer" and group is None:
+        group = str(ap._counter + 1)  # noqa: SLF001 - trusted internal caller
+    if group:
+        meta["group"] = group
+    if call_id:
+        meta["call_id"] = str(call_id)
+    clearable = mtype in _CLEARABLE_OUTPUTS and m.get("output") is not None
+    if clearable:
+        m = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
+        meta["cleared_raw"] = _cleared_raw(m)
+    has_result = kind == "output" or any(m.get(k) for k in ("output", "outputs", "results"))
+    screenshot = isinstance(m.get("output"), dict) and m["output"].get("type") == "computer_screenshot"
+    n_images = _count_images(m.get("output")) + (mtype == "image_generation_call" or screenshot)
+    ap._add(  # noqa: SLF001
+        _item_text(m),
+        SPAN_TOOL_RESULT if has_result else SPAN_ASSISTANT,
+        pinned=not clearable,  # leaves with its group, never alone
+        extra_tokens=_eng.IMAGE_TOKENS * n_images,
+        meta={**meta, "raw_msg": _raw(m)},
+    )
 
 
 def _count_images(content: Any) -> int:
@@ -274,7 +384,7 @@ def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, 
                     for j, sub in enumerate(c):
                         if isinstance(sub, dict) and isinstance(sub.get("text"), str):
                             sub["text"] = mask_str(sub["text"], f"raw-{seq}-{i}-{j}")
-    elif m2.get("type") == "function_call_output" and isinstance(m2.get("output"), str):
+    elif m2.get("type") in _CLEARABLE_OUTPUTS and isinstance(m2.get("output"), str):
         m2["output"] = mask_str(m2["output"], f"raw-{seq}")
     # -- Gemini-native parts (v0.8): mask long strings inside parts so a
     # pinned provider-native turn cannot blow the budget (mask, never
@@ -320,7 +430,7 @@ def _cleared_raw(m: dict[str, Any]) -> str:
             else:
                 kept.append(block)
         m2["content"] = kept
-    if m2.get("type") == "function_call_output":
+    if m2.get("type") in _CLEARABLE_OUTPUTS:
         m2["output"] = CLEARED_TOOL_RESULT
     if isinstance(m2.get("parts"), list):
         parts = []
@@ -366,8 +476,8 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
     - only USER turns are sniffed for constraint-likeness, the pin is
       capped, and the role stays `user`.
     """
+    m = _plain_message(m)
     role = m.get("role", "user")
-    mtype = m.get("type")
 
     # -- Gemini-native (contents/parts) messages (v0.8) -------------------
     # Detected by shape, not role: "parts" present, "content" absent.
@@ -450,27 +560,8 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         )
         return
 
-    # -- Responses-API items (B3b): never silently deleted ---------------
-    if mtype == "function_call":
-        text = f"Calling {m.get('name', 'tool')}({m.get('arguments', '')})"
-        ap._add(  # noqa: SLF001 - trusted internal caller
-            text,
-            SPAN_ASSISTANT,
-            pinned=True,  # provider-native pair: masked, never dropped
-            meta={"raw_msg": _raw(m), "provider_native": "responses"},
-        )
-        return
-    if mtype == "function_call_output":
-        m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-        out = m2.get("output", "")  # v0.9: the masked (wire) payload
-        text = out if isinstance(out, str) else _content_str(out)
-        ap._add(  # noqa: SLF001
-            text or "(empty tool output)",
-            SPAN_TOOL_RESULT,
-            pinned=False,  # v0.9: CLEARED (never dropped) when it leaves the window
-            meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
-                  "provider_native": "responses"},
-        )
+    if _is_item(m):  # Responses API
+        _ingest_item(ap, m)
         return
 
     # -- system ----------------------------------------------------------
@@ -483,6 +574,13 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
     # -- assistant (never sniffed, never promoted - B1) -------------------
     if role == "assistant":
         content = m.get("content")
+        group = _open_group(ap)
+        if group:  # the message that a Responses reasoning item led to
+            ap._add(  # noqa: SLF001
+                _extract_text(content) or "(assistant message)", SPAN_ASSISTANT, pinned=True,
+                meta={"raw_msg": _raw(m), "provider_native": "responses", "item": "answer", "group": group},
+            )
+            return
         if m.get("tool_calls"):
             text = _content_str(content) or _tool_call_text(m["tool_calls"])
             ap._add(  # noqa: SLF001
@@ -653,7 +751,7 @@ def to_messages(spans, merge_system: bool = False, api_safe: bool = True) -> lis
 
 def _msg_digest(m: Any) -> str:
     try:
-        s = json.dumps(m, ensure_ascii=False, sort_keys=True, default=str)
+        s = json.dumps(m, ensure_ascii=False, sort_keys=True, default=lambda x: _plain(x) if hasattr(x, "model_dump") else str(x))
     except (TypeError, ValueError):
         s = repr(m)
     return hashlib.sha1(s.encode("utf-8", "surrogatepass")).hexdigest()
@@ -711,6 +809,7 @@ class MessageCurator:
         self.merge_system = merge_system
         self.fail_open = fail_open
         self._protect = [s.lower() for s in (protect_substrings or [])]
+        self._warned = False
         self.replays = 0  # full rebuilds (history edited / first call)
         self._reset()
 
@@ -739,6 +838,9 @@ class MessageCurator:
             rep = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
             rep.error = f"{type(exc).__name__}: {exc}"
             rep.failed_open = True
+            if not self._warned:
+                self._warned = True
+                _log.warning("messages are sent as they are, not curated (%s); see report.error", type(exc).__name__)
             return (list(messages) if isinstance(messages, list) else messages), rep
 
     def _curate(self, messages, tools=None):
