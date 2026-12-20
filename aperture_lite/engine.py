@@ -120,6 +120,11 @@ _WIDE_RE = re.compile(
 )
 
 
+# text in stretches of one kind
+_RUN_RE = re.compile(f"(?P<cjk>{_CJK_RE.pattern}+)|(?P<wide>{_WIDE_RE.pattern}+)"
+                     f"|[^{_CJK_RE.pattern[1:-1]}{_WIDE_RE.pattern[1:-1]}]+")
+
+
 def estimate_tokens(text: str) -> int:
     """Deterministic token estimate, script-aware.
 
@@ -813,28 +818,11 @@ def _salient_lines(text: str, max_tokens: int) -> list[str]:
 
 def _cumulative_tokens(text: str) -> list[int]:
     """cumulative[i] = estimate_tokens(text[:i]), built in one pass."""
-    counts = [0] * (len(text) + 1)
-    total = 0
-    ascii_run = 0
-    wide_run = 0
-    for i, ch in enumerate(text):
-        if _CJK_RE.match(ch):
-            total += 1
-            ascii_run = 0
-            wide_run = 0
-        elif _WIDE_RE.match(ch):
-            wide_run += 1
-            ascii_run = 0
-            if wide_run == 2:
-                total += 1
-                wide_run = 0
-        else:
-            ascii_run += 1
-            wide_run = 0
-            if ascii_run == 4:
-                total += 1
-                ascii_run = 0
-        counts[i + 1] = total
+    counts = [0]
+    for run in _RUN_RE.finditer(text):  # 1, 2 or 4 characters per token
+        total = counts[-1]
+        per = 1 if run.lastgroup == "cjk" else 2 if run.lastgroup == "wide" else 4
+        counts += [total + k // per for k in range(1, run.end() - run.start() + 1)]
     return counts
 
 
@@ -969,6 +957,7 @@ def _elided_text(
     tail_tokens: int = _ELIDE_TAIL_TOKENS,
     keep_error_lines: bool = True,
     keep_error_tokens: int = _ELIDE_ERROR_TOKENS,
+    marker: str = _ELIDE_MARKER,
 ) -> str | None:
     """`text` as head + marker + error lines + tail; None when that would not
     remove anything meaningful."""
@@ -981,7 +970,7 @@ def _elided_text(
         kept = _salient_lines(text[head_cut:tail_cut], keep_error_tokens)
         if kept:
             kept_block = "\n[kept from elided region]\n" + "\n".join(kept) + "\n"
-    return text[:head_cut] + "\n" + _ELIDE_MARKER.format(n=tail_cut - head_cut) + kept_block + "\n" + text[tail_cut:]
+    return text[:head_cut] + "\n" + marker.format(n=tail_cut - head_cut) + kept_block + "\n" + text[tail_cut:]
 
 
 def op_elide(

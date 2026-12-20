@@ -15,6 +15,7 @@ the window immediately before each model call.
 - Pattern 6: Anthropic-native Messages API (and when to use the provider's own context editing)
 - Pattern 7: Gemini, Responses API, Bedrock Converse
 - Pattern 8: OpenAI Agents SDK
+- Pattern 9: Claude Agent SDK
 - Setting the budget: allocation guidance
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
@@ -426,6 +427,42 @@ How the filter behaves:
 
 Tested with `openai-agents` 0.28 and a scripted model
 (`tests/test_openai_agents.py`), not with a live one.
+
+## Pattern 9: Claude Agent SDK
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+from aperture_lite import claude_agent_archive
+
+archive = claude_agent_archive(max_result_tokens=4_000)
+options = ClaudeAgentOptions(
+    hooks={"PostToolUse": [archive.hook()]},
+    mcp_servers={"aperture": archive.server()},
+    allowed_tools=["mcp__aperture__archive_search"],
+)
+async with ClaudeSDKClient(options=options) as client:
+    ...
+archive.shortened, archive.tokens_removed     # what it did
+```
+
+This is less than the other patterns do. Claude Code owns the conversation and
+has no hook that changes it, so nothing already in the history is curated;
+Claude Code's own compaction does that. What Aperture adds:
+
+- A tool result over `max_result_tokens` keeps its start, its error lines and
+  its end, in the shape the tool returned. The original is archived, and the
+  shortened text says which query brings it back.
+- `archive_search` finds it again, by that id, by words, or by line range.
+
+Use one object per conversation, with both the hook and the server: a
+shortened result without the search tool cannot be recovered by Claude.
+Subagents share it. `matcher` covers `Bash`, `PowerShell`, `Grep`, `WebFetch`,
+`WebSearch` and all MCP tools. File reads are left out, because Claude edits
+files from what it read. Images stay as they are. Telemetry still records the
+original output.
+
+Tested against `claude-agent-sdk` 0.2.200 (hook, MCP server and search), not in
+a live session with Claude.
 
 ## Setting the budget: allocation guidance
 

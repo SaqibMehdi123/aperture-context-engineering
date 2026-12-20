@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 646 tests
+python -m pytest -q               # 661 tests
 ```
 
 ### As a Claude Code plugin
@@ -182,6 +182,22 @@ await Runner.run(agent, "Audit the logs.", run_config=RunConfig(call_model_input
 
 Sessions and run results keep the full history. `archive_tool()` is optional
 and lets the model search what was removed.
+
+### 7. Claude Agent SDK
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions
+from aperture_lite import claude_agent_archive
+
+archive = claude_agent_archive(max_result_tokens=4_000)
+options = ClaudeAgentOptions(hooks={"PostToolUse": [archive.hook()]},
+                             mcp_servers={"aperture": archive.server()},
+                             allowed_tools=["mcp__aperture__archive_search"])
+```
+
+The SDK offers no way to change the conversation, so this covers tool results
+only: large ones are shortened as they arrive, and Claude can search the
+originals.
 
 The full operating manual (loop integration, tuning, troubleshooting) is in
 [SKILL.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SKILL.md). Integration patterns for each provider and framework are

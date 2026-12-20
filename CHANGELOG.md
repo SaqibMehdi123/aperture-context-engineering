@@ -190,6 +190,15 @@
   what was removed (#8). Tested with `openai-agents` 0.28 and a scripted
   model, not with a live one.
 
+### Claude Agent SDK
+
+- `claude_agent_archive()` gives a `PostToolUse` hook that shortens large tool
+  results before Claude sees them, and an MCP server with `archive_search`
+  that returns the originals (#8). The SDK has no hook that changes the
+  conversation itself. Tested against `claude-agent-sdk` 0.2.200, not in a
+  live session.
+- Shortening long text is about 3 times faster, with the same result.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

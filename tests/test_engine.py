@@ -407,3 +407,26 @@ def test_audit_style_report_shape():
 
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+def test_cumulative_tokens_count_runs_of_each_script():
+    """1 token per CJK character, 2 wide or 4 other characters; a run that is
+    cut short by another script counts nothing for its rest."""
+    import random
+
+    from aperture_lite.engine import _CJK_RE, _WIDE_RE, _cumulative_tokens
+
+    def by_character(text):
+        counts, kind, run = [0], "", 0
+        for ch in text:
+            now = "cjk" if _CJK_RE.match(ch) else "wide" if _WIDE_RE.match(ch) else "other"
+            run = run + 1 if now == kind else 1
+            kind = now
+            counts.append(counts[-1] + (run % {"cjk": 1, "wide": 2, "other": 4}[now] == 0))
+        return counts
+
+    rng = random.Random(0)
+    for _ in range(300):
+        parts = [rng.choice(["abc defg", "漢字かな", "سلام دنیا", "привет", "\n", "✓ ok", "नमस्ते", "😀", "é"]) for _ in range(rng.randrange(12))]
+        text = "".join(p[: rng.randrange(1, 9)] for p in parts)
+        assert _cumulative_tokens(text) == by_character(text), text
