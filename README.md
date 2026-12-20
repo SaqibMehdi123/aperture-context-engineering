@@ -388,7 +388,6 @@ Aperture is in beta. The public API may still change before 1.0, and every
 change is listed in the [changelog][changelog]. Next:
 
 - Results from large models, including Claude with thinking ([#4][issue4])
-- Skip a cut that saves too little to be worth breaking the prompt cache
 - Retry once at a lower budget after a context-overflow error
 
 The full list is in [ROADMAP.md][roadmap].

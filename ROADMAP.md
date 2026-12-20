@@ -20,8 +20,6 @@ The reasons, and what is already done, are in
 
 ## Next
 
-- **A minimum gain per cut.** Skip a cut that saves too little to justify
-  breaking the prompt cache, or losing Claude's thinking.
 - **One retry after a context-overflow error,** at a lower budget.
 - **LlamaIndex chat memory,** as a thin adapter with a fake-framework test.
 - **More languages in the eval**
@@ -30,6 +28,12 @@ The reasons, and what is already done, are in
 
 ## Later
 
+- **A minimum gain per cut,** to skip cuts that save too little to justify
+  breaking the prompt cache or Claude's thinking. A fixed minimum of 10% of
+  the budget was tried in December 2026 on synthetic sessions: it changed
+  cache-priced cost by -30% to +11% depending on where the pinned content
+  sits, so it needs a cost model and real sessions first. That work found and
+  fixed a worse problem: new tool results dropped before the model read them.
 - **Harder evidence:** a public benchmark, repeated compactions, attacks that
   try to push a rule out, and cost per completed task.
 - **Learned salience.** Use model-reported citations or attention proxies
