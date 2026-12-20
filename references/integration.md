@@ -57,6 +57,9 @@ r = client.aperture.last_report     # savings_frac, over_budget, failed_open, er
 - Each wrapper owns one `MessageCurator`, which is incremental when the
   history only grows. Use one wrapped client per conversation, or call
   `client.aperture.use(MessageCurator(...))` to switch.
+- SDK objects can go straight into the history (`messages.append(choice.message)`,
+  `input += response.output`, `"content": response.content`). Only Gemini SDK
+  objects must be converted to dicts first.
 - `archive_tool=True` lets the model search what was removed, without changes
   to your loop. The wrapper offers it `archive_search` and answers those calls
   itself:
@@ -371,8 +374,11 @@ All three round-trip in their own shape:
   (re-admitted evidence, summaries, merged system) are emitted as
   role/parts too. Use `split_system()` to get text for
   `systemInstruction`.
-- **OpenAI Responses API items**: `function_call` items stay;
-  `function_call_output` items are cleared in place (same `call_id`).
+- **OpenAI Responses API items**: every item type goes through unchanged.
+  Outputs of function, custom, local shell and patch calls are cleared in
+  place (same `call_id`). Reasoning, the calls or message it led to, and their
+  outputs leave together. Compaction items, item references, approvals, loaded
+  tools and unknown types always stay.
 - **Bedrock Converse**: `toolUse` blocks stay; `toolResult` blocks are
   cleared in place (same `toolUseId`, `status` kept).
 

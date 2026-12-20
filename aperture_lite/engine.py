@@ -241,7 +241,7 @@ def _span_calls(span: "Span") -> set[str]:
             calls = []
         return {str(c.get("id") or f"#pos{i}") for i, c in enumerate(calls) if isinstance(c, dict)}
     raw = span.meta.get("raw_msg")
-    if raw and any(k in raw for k in _NATIVE_CALL_KEYS) and not any(k in raw for k in _NATIVE_RESULT_KEYS):
+    if raw and "item" not in span.meta and any(k in raw for k in _NATIVE_CALL_KEYS) and not any(k in raw for k in _NATIVE_RESULT_KEYS):
         return {"#native"}
     return set()
 
@@ -260,12 +260,13 @@ def _span_answers(span: "Span") -> set[str]:
     return set()
 
 
-_BINARY_KEYS = frozenset({"data", "inlineData", "inline_data", "image_url", "source", "bytes", "image"})
+_BINARY_KEYS = frozenset({"data", "inlineData", "inline_data", "image_url", "source", "bytes", "image", "file_data"})
 
 
 def _scrub_binary(x: Any) -> Any:
     if isinstance(x, dict):
-        return {k: _scrub_binary(v) for k, v in x.items() if k not in _BINARY_KEYS}
+        image = x.get("type") == "image_generation_call"  # its "result" is the image
+        return {k: _scrub_binary(v) for k, v in x.items() if k not in _BINARY_KEYS and not (image and k == "result")}
     if isinstance(x, list):
         return [_scrub_binary(v) for v in x]
     return x
@@ -2644,31 +2645,56 @@ class Curator:
         forever. Long native loops therefore had a floor that grew without
         bound. When clearing alone cannot reach the low-water mark, drop
         the OLDEST (call, cleared result) pairs whole: removing an
-        assistant/user pair keeps role alternation and pairing valid. The
+        assistant/user pair keeps role alternation and pairing valid. A
+        Responses answer (reasoning, calls, outputs) is one such pair. The
         newest `keep_native_pairs` pairs always stay."""
         shed: list[dict[str, Any]] = []
         keep = max(0, int(self.keep_native_pairs))
         while self.window.total_tokens() > target:
-            spans = self.window.spans
-            pairs = [
-                i for i in range(len(spans) - 1)
-                if _span_calls(spans[i]) == {"#native"}
-                and spans[i + 1].meta.get("cleared") == "true"
-                and _span_answers(spans[i + 1]) == {"#native"}
-                and not spans[i].protected
-                and spans[i].span_id not in protect_ids
-            ]
+            pairs = self._native_pairs(protect_ids)
             if len(pairs) <= keep:
                 break
-            i = pairs[0]
-            stub, res = spans[i], spans[i + 1]
-            self.archive.put(self.session_id, stub, "native tool pair shed (result already cleared)", self.window.step)
-            self.window.spans = spans[:i] + spans[i + 2:]
-            for s in (stub, res):
+            gone = {s.span_id for s in pairs[0]}
+            for s in pairs[0]:
+                if s.meta.get("cleared") != "true" and s.content != "(reasoning)":
+                    self.archive.put(self.session_id, s, "native tool pair shed (result already cleared)", self.window.step)
                 shed.append({"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes,
                              "reason": "native tool pair shed", "op": "shed_native_pairs"})
-            self.stats["spans_dropped"] += 2
+            self.window.spans = [s for s in self.window.spans if s.span_id not in gone]
+            self.stats["spans_dropped"] += len(gone)
         return shed
+
+    def _native_pairs(self, protect_ids: set[str]) -> list[list[Span]]:
+        """What may be shed whole, oldest first: a native call and its cleared
+        result, or every span of a finished Responses answer."""
+        spans = self.window.spans
+        groups: dict[str, list[Span]] = {}
+        units: list[list[Span]] = []
+        for i, s in enumerate(spans):
+            group = s.meta.get("group")
+            if group in groups:
+                groups[group].append(s)
+            elif group:
+                groups[group] = [s]
+                units.append(groups[group])
+            elif (
+                i + 1 < len(spans)
+                and _span_calls(s) == {"#native"}
+                and spans[i + 1].meta.get("cleared") == "true"
+                and _span_answers(spans[i + 1]) == {"#native"}
+            ):
+                units.append([s, spans[i + 1]])
+
+        def finished(unit: list[Span]) -> bool:
+            if "group" not in unit[0].meta:
+                return True
+            calls = {s.meta.get("call_id") for s in unit if s.meta["item"] == "answer"}
+            outputs = {s.meta.get("call_id") for s in unit if s.meta["item"] == "output"}
+            return (calls - {None} <= outputs and unit[-1].content != "(reasoning)"
+                    and not any(s.meta["item"] == "keep" or "cleared_raw" in s.meta for s in unit))
+
+        return [u for u in units if finished(u)
+                and not any(s.protected or s.span_id in protect_ids for s in u)]
 
     def _outside_tool_group(self, idx: int) -> int:
         """v0.10.1: never insert between a tool call and its results (strict
