@@ -80,6 +80,18 @@
 - `bench/live_bench.py` runs all families by default, so a default run on a
   real model now makes about 55% more paid calls. Choose with `--families`.
 
+### The wrappers can answer `archive_search`
+
+- `wrap_openai(client, archive_tool=True)` and `wrap_anthropic` offer the model
+  the `archive_search` tool and answer its calls, with up to 3 extra requests
+  that your code does not see. `client.aperture.recalls` lists them.
+  `aperture_middleware(archive_tool=True)` adds it as an agent tool. Off by
+  default, because the extra requests are billed.
+- `archive_search` can return a line range (`lines`) or search inside one
+  result (an archive id followed by words), and names the id of every hit.
+  The handler from `bind_tools` takes `max_tokens` to limit a result.
+- Not tested with a real model yet.
+
 ### Optional search by meaning
 
 - `retriever=` adds a second search over the archive, for questions that share

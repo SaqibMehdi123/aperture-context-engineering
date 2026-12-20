@@ -26,6 +26,11 @@ sent exactly as you passed it (cache_control blocks intact); its text is
 only counted against the budget. So are tool definitions (`tools=`) and the
 Responses API's `instructions=`.
 
+Archive recall: `archive_tool=True` also lets the model search what was
+removed. The wrapper offers it an `archive_search` tool and answers those
+calls itself, with extra requests that your code never sees. See
+`ApertureHandle.recalls`.
+
 State: each wrapper owns one `MessageCurator`. Reusing one wrapped client
 for many interleaved conversations stays correct (a history that is not an
 extension of the last one triggers a full replay) but loses the
@@ -35,11 +40,14 @@ incremental speed-up - wrap one client per conversation, or pass your own
 
 from __future__ import annotations
 
+import inspect
 import json
-from typing import Any, Callable
+from typing import Any, Callable, Generator
 
 from aperture_lite.adapters import CurationReport, MessageCurator
 from aperture_lite.emit import _sys_text, split_system
+from aperture_lite.engine import estimate_tokens
+from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 
 __all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook",
            "aperture_middleware"]
@@ -48,10 +56,15 @@ __all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_mod
 class ApertureHandle:
     """`client.aperture`: the curator behind a wrapped client and its last report."""
 
-    def __init__(self, curator: MessageCurator) -> None:
+    def __init__(self, curator: MessageCurator, archive_tool: bool = False) -> None:
         self.curator = curator
         self.last_report: CurationReport | None = None
         self.calls = 0
+        self.archive_tool = archive_tool
+        # archive_search calls answered during the last request, each with its
+        # arguments, the result's tokens, and the `usage` of the response that
+        # asked: those tokens are billed but not in the response you get
+        self.recalls: list[dict[str, Any]] = []
 
     def use(self, curator: MessageCurator) -> None:
         """Switch to another conversation's MessageCurator."""
@@ -61,7 +74,23 @@ class ApertureHandle:
         curated, report = self.curator.curate(messages, tools=tools)
         self.last_report = report
         self.calls += 1
+        self.recalls = []
         return curated
+
+    def _search(self, arguments: Any, usage: Any) -> str:
+        """Answer one archive_search call within what the budget has left."""
+        ap = self.curator.curator
+        used = ap.window.total_tokens() + ap.tool_tokens + sum(r["tokens"] for r in self.recalls)
+        room = ap.token_budget - used
+        if room < 200:
+            text = "No room left in the context budget for archived content. Answer with what you have."
+        else:
+            try:  # half, so that a second search still has room
+                text = bind_tools(ap)[1]("archive_search", arguments, max_tokens=max(200, room // 2))
+            except Exception as exc:  # noqa: BLE001 - a failed search must not fail the request
+                text = f"The archive search failed ({type(exc).__name__}). Answer with what you have."
+        self.recalls.append({"arguments": arguments, "tokens": estimate_tokens(text), "usage": usage})
+        return text
 
 
 def _sent_beside(kwargs: dict[str, Any]) -> list[Any]:
@@ -90,12 +119,174 @@ class _Forward:
         return f"<aperture-wrapped {self._target!r}>"
 
 
+# -- archive_tool=True: answering archive_search calls -------------------------
+_MAX_RECALL_ROUNDS = 3
+_NOT_RUN = ("Not run: archive_search had to be answered first. "
+            "If you still need this call, make it again now.")
+
+
+def _get(obj: Any, key: str, default: Any = None) -> Any:
+    return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
+
+
+class _ChatShape:
+    """How one API spells tools, tool calls and tool results."""
+
+    key = "messages"
+    tool: dict[str, Any] = ARCHIVE_SEARCH_TOOL
+    no_tools: Any = "none"
+
+    @staticmethod
+    def supports(kwargs: dict[str, Any]) -> bool:
+        return kwargs.get("n") in (None, 1)
+
+    @staticmethod
+    def tool_name(tool: Any) -> Any:
+        return _get(_get(tool, "function"), "name")
+
+    @staticmethod
+    def calls(response: Any) -> list[tuple[str, str, Any]]:
+        """(id, name, arguments) of every tool call in a finished response."""
+        choice = (_get(response, "choices") or [None])[0]
+        if choice is None or _get(choice, "finish_reason") == "length":
+            return []
+        return [(_get(c, "id"), _get(_get(c, "function"), "name"), _get(_get(c, "function"), "arguments"))
+                for c in _get(_get(choice, "message"), "tool_calls") or []]
+
+    @staticmethod
+    def exchange(response: Any, results: dict[str, str]) -> list[Any]:
+        """The response and its tool results, as input for the next request."""
+        return [_get(_get(response, "choices")[0], "message"),
+                *({"role": "tool", "tool_call_id": i, "content": text} for i, text in results.items())]
+
+
+class _ResponsesShape(_ChatShape):
+    key = "input"
+    tool = {"type": "function", **ARCHIVE_SEARCH_TOOL["function"]}
+
+    @staticmethod
+    def supports(kwargs: dict[str, Any]) -> bool:
+        # a stored conversation already holds the items we would send again, and
+        # unstored reasoning can only be sent back when it is included encrypted
+        return not kwargs.get("conversation") and not kwargs.get("background") and (
+            kwargs.get("store") is not False or "reasoning.encrypted_content" in (kwargs.get("include") or ()))
+
+    @staticmethod
+    def tool_name(tool: Any) -> Any:
+        return _get(tool, "name")
+
+    @staticmethod
+    def calls(response: Any) -> list[tuple[str, str, Any]]:
+        if _get(response, "status") == "incomplete":
+            return []
+        return [(_get(o, "call_id"), _get(o, "name"), _get(o, "arguments"))
+                for o in _get(response, "output") or [] if _get(o, "type") == "function_call"]
+
+    @staticmethod
+    def exchange(response: Any, results: dict[str, str]) -> list[Any]:
+        return [*_get(response, "output"),
+                *({"type": "function_call_output", "call_id": i, "output": text} for i, text in results.items())]
+
+
+class _AnthropicShape(_ChatShape):
+    tool = anthropic_tool_schema()
+    no_tools = {"type": "none"}
+
+    @staticmethod
+    def supports(kwargs: dict[str, Any]) -> bool:
+        return True
+
+    @staticmethod
+    def tool_name(tool: Any) -> Any:
+        return _get(tool, "name")
+
+    @staticmethod
+    def calls(response: Any) -> list[tuple[str, str, Any]]:
+        if _get(response, "stop_reason") != "tool_use":
+            return []
+        return [(_get(b, "id"), _get(b, "name"), _get(b, "input"))
+                for b in _get(response, "content") or [] if _get(b, "type") == "tool_use"]
+
+    @staticmethod
+    def exchange(response: Any, results: dict[str, str]) -> list[Any]:
+        return [{"role": "assistant", "content": _get(response, "content")},
+                {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": i, "content": text} for i, text in results.items()]}]
+
+
+def _offers_search(handle: ApertureHandle, shape: type[_ChatShape], kwargs: dict[str, Any]) -> bool:
+    """Not for streams (the answer is already on its way to the caller when a
+    tool call shows up), nor when the caller handles archive_search."""
+    tools = kwargs.get("tools")
+    return (handle.archive_tool and not kwargs.get("stream") and shape.supports(kwargs)
+            and not any(shape.tool_name(t) == "archive_search" for t in (tools if isinstance(tools, (list, tuple)) else ())))
+
+
+def _with_search(shape: type[_ChatShape], kwargs: dict[str, Any]) -> dict[str, Any]:
+    tools = kwargs.get("tools")
+    return {**kwargs, "tools": [*(tools if isinstance(tools, (list, tuple)) else ()), shape.tool]}
+
+
+def _answer_searches(
+    handle: ApertureHandle, shape: type[_ChatShape], kwargs: dict[str, Any]
+) -> Generator[dict[str, Any], Any, Any]:
+    """Yields the arguments of each request, is sent its response, and returns
+    the first response that does not ask for archive_search."""
+    response = yield kwargs
+    for round_ in range(1, _MAX_RECALL_ROUNDS + 1):
+        calls = shape.calls(response)
+        if not any(name == "archive_search" for _, name, _ in calls):
+            break
+        usage = _get(response, "usage")
+        results = {}
+        for call_id, name, arguments in calls:
+            results[call_id] = handle._search(arguments, usage) if name == "archive_search" else _NOT_RUN
+        kwargs = {**kwargs, shape.key: [*kwargs[shape.key], *shape.exchange(response, results)]}
+        if round_ == _MAX_RECALL_ROUNDS:  # enough: the next response is the caller's
+            others = [t for t in kwargs["tools"] if t is not shape.tool]
+            kwargs = {**kwargs, "tools": others} if others else {**kwargs, "tool_choice": shape.no_tools}
+        response = yield kwargs
+    return response
+
+
+def _send(create: Callable[..., Any], args: tuple, steps: Generator[dict[str, Any], Any, Any]) -> Any:
+    """Run `_answer_searches` against a sync or an async client."""
+    result = create(*args, **next(steps))
+    if inspect.isawaitable(result):
+        return _send_async(create, args, steps, result)
+    while True:
+        try:
+            kwargs = steps.send(result)
+        except StopIteration as done:
+            return done.value
+        result = create(*args, **kwargs)
+
+
+async def _send_async(create: Callable[..., Any], args: tuple, steps: Generator, pending: Any) -> Any:
+    while True:
+        result = await pending
+        try:
+            kwargs = steps.send(result)
+        except StopIteration as done:
+            return done.value
+        pending = create(*args, **kwargs)
+
+
 # -- OpenAI ------------------------------------------------------------------
 class _OpenAICompletions(_Forward):
+    _shape: type[_ChatShape] = _ChatShape
+
     def create(self, *args: Any, **kwargs: Any) -> Any:
-        msgs = kwargs.get("messages")
-        if isinstance(msgs, list) and msgs:
-            kwargs["messages"] = self._handle.curate(msgs, _sent_beside(kwargs))
+        handle, shape = self._handle, self._shape
+        items = kwargs.get(shape.key)
+        if not (isinstance(items, list) and items):
+            return self._target.create(*args, **kwargs)
+        search = _offers_search(handle, shape, kwargs)
+        if search:
+            kwargs = _with_search(shape, kwargs)
+        kwargs[shape.key] = handle.curate(items, _sent_beside(kwargs))
+        if search:
+            return _send(self._target.create, args, _answer_searches(handle, shape, kwargs))
         return self._target.create(*args, **kwargs)
 
 
@@ -105,12 +296,8 @@ class _OpenAIChat(_Forward):
         return _OpenAICompletions(self._target.completions, self._handle)
 
 
-class _OpenAIResponses(_Forward):
-    def create(self, *args: Any, **kwargs: Any) -> Any:
-        items = kwargs.get("input")
-        if isinstance(items, list) and items:
-            kwargs["input"] = self._handle.curate(items, _sent_beside(kwargs))
-        return self._target.create(*args, **kwargs)
+class _OpenAIResponses(_OpenAICompletions):
+    _shape = _ResponsesShape
 
 
 class _OpenAIClient(_Forward):
@@ -127,14 +314,19 @@ class _OpenAIClient(_Forward):
         return _OpenAIResponses(self._target.responses, self._handle)
 
 
-def wrap_openai(client: Any, *, curator: MessageCurator | None = None, **options: Any) -> Any:
+def wrap_openai(client: Any, *, curator: MessageCurator | None = None, archive_tool: bool = False,
+                **options: Any) -> Any:
     """Wrap an OpenAI (or any OpenAI-compatible) client: `chat.completions.create`
     and `responses.create` curate their message list first. `options` are
     `MessageCurator` arguments (token_budget, protect_substrings, any Curator
     knob). Works for `OpenAI`, `AsyncOpenAI`, `AzureOpenAI` and compatible
     SDKs that share the shape (Groq, Together, DeepSeek, vLLM, Ollama's
-    OpenAI endpoint, ...)."""
-    return _OpenAIClient(client, ApertureHandle(curator or MessageCurator(**options)))
+    OpenAI endpoint, ...).
+
+    `archive_tool=True` lets the model search what was removed. The wrapper
+    answers those calls itself with up to 3 extra (billed) requests per call,
+    listed in `client.aperture.recalls`. Streams are sent without the tool."""
+    return _OpenAIClient(client, ApertureHandle(curator or MessageCurator(**options), archive_tool))
 
 
 # -- Anthropic ---------------------------------------------------------------
@@ -152,6 +344,9 @@ class _AnthropicMessages(_Forward):
         return {**kwargs, "messages": turns}
 
     def create(self, *args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("messages") and _offers_search(self._handle, _AnthropicShape, kwargs):
+            kwargs = self._curated_kwargs(_with_search(_AnthropicShape, kwargs))
+            return _send(self._target.create, args, _answer_searches(self._handle, _AnthropicShape, kwargs))
         return self._target.create(*args, **self._curated_kwargs(kwargs))
 
     def stream(self, *args: Any, **kwargs: Any) -> Any:
@@ -168,13 +363,14 @@ class _AnthropicClient(_Forward):
         return _AnthropicMessages(self._target.messages, self._handle)
 
 
-def wrap_anthropic(client: Any, *, curator: MessageCurator | None = None, **options: Any) -> Any:
+def wrap_anthropic(client: Any, *, curator: MessageCurator | None = None, archive_tool: bool = False,
+                   **options: Any) -> Any:
     """Wrap an Anthropic client (`Anthropic`, `AsyncAnthropic`, Bedrock/Vertex
     variants): `messages.create` and `messages.stream` curate `messages`
-    first; `system=` is passed through unchanged. Combine with
-    `bind_tools(client.aperture.curator.curator)` +
-    `tools.anthropic_tool_schema()` to give the model archive recall."""
-    return _AnthropicClient(client, ApertureHandle(curator or MessageCurator(**options)))
+    first; `system=` is passed through unchanged. `archive_tool=True` lets the
+    model search what was removed, as in `wrap_openai`; `messages.stream` is
+    sent without the tool."""
+    return _AnthropicClient(client, ApertureHandle(curator or MessageCurator(**options), archive_tool))
 
 
 # -- LangGraph -----------------------------------------------------------------
@@ -353,7 +549,7 @@ def _current_thread_id() -> str:
         return "default"
 
 
-def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
+def aperture_middleware(*, max_threads: int = 1024, archive_tool: bool = False, **options: Any) -> Any:
     """Middleware for LangChain v1's `create_agent` (the replacement for the
     deprecated `create_react_agent`): curates what the model sees on every
     model call.
@@ -372,7 +568,8 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
     unchanged.
     One incremental `MessageCurator` per `thread_id` (`mw.curator_for(tid)`,
     oldest evicted past `max_threads`); `options` are MessageCurator/Curator
-    arguments. Needs `langchain>=1.0` installed; aperture_lite itself still
+    arguments. `archive_tool=True` gives the agent an `archive_search` tool; its
+    calls are ordinary agent steps. Needs `langchain>=1.0` installed; aperture_lite itself still
     imports nothing at module load."""
     from langchain.agents.middleware import AgentMiddleware
     from langchain_core.messages import convert_to_messages
@@ -382,6 +579,19 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
             super().__init__()
             self.threads: dict[str, MessageCurator] = {}
             self.last_report: CurationReport | None = None
+            if archive_tool:
+                self.tools = [self._archive_tool()]
+
+        def _archive_tool(self) -> Any:
+            from langchain_core.tools import StructuredTool
+
+            def archive_search(query: str, lines: str = "", top_k: int = 3) -> str:
+                handle = ApertureHandle(self.curator_for(_current_thread_id()))
+                return handle._search({"query": query, "lines": lines, "top_k": top_k}, None)
+
+            fn = ARCHIVE_SEARCH_TOOL["function"]
+            return StructuredTool.from_function(
+                archive_search, name=fn["name"], description=fn["description"], args_schema=fn["parameters"])
 
         def curator_for(self, thread_id: str = "default") -> MessageCurator:
             if thread_id not in self.threads:
