@@ -210,13 +210,17 @@ in [references/integration.md](https://github.com/SaqibMehdi123/aperture-context
 | Naive truncation / `trim_messages` | yes | no | no | if you are careful | yes | yes |
 | Observation masking | tool output only | yes (keeps all turns) | no | yes | yes | yes |
 | Anthropic context editing (`clear_tool_uses`) | tool results | yes | no (the memory tool is separate) | yes | Anthropic only | no, server-side |
+| Agent frameworks with offloading (LangChain Deep Agents, Haystack, Pydantic AI Harness) | yes, by several strategies | some, with a pin option | yes, when the model asks for it | yes | the framework's providers | yes |
 | Provider compaction / summarization | summarizes | best effort | no | yes | per provider | varies |
 | **Aperture** | yes, under a budget | **pinned** | **yes** (search plus automatic re-admission) | yes | yes | yes |
 
 If you only call Claude and only need tool-result clearing, Anthropic's
-server-side context editing is the simpler choice. Aperture is for
-multi-provider stacks, for evidence that must come back when needed, and for
-constraints that must never be compacted away.
+server-side context editing is the simpler choice, and it keeps Claude's
+thinking valid. If your framework already offloads and pins, you may not need
+Aperture. It is for your own loop or a mix of providers, for rules that must
+stay in the user's own words, and for evidence that should be back in view
+before the model answers, without the model having to ask. Other tools change
+quickly: this table is from their documentation in December 2026.
 [references/integration.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md) (Pattern 6) explains
 how to combine them.
 
@@ -380,8 +384,7 @@ cover English, Chinese, Spanish, Arabic, Hindi, Urdu and Persian.
 ## Contributing
 
 Contributions are welcome: live benchmark results, new task families, new
-provider shapes, framework middleware (LangGraph, OpenAI Agents SDK, Claude
-Agent SDK). Start with [CONTRIBUTING.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CONTRIBUTING.md) and
+languages, new provider shapes and framework adapters. Start with [CONTRIBUTING.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/CONTRIBUTING.md) and
 [ROADMAP.md](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/ROADMAP.md), and look for `good first issue`. Questions go to
 [Discussions](https://github.com/SaqibMehdi123/aperture-context-engineering/discussions).
 
