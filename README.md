@@ -180,15 +180,15 @@ how to combine them.
 
 ## The proof (reproducible, not quoted)
 
-`python scripts/run_eval.py` runs 5 context policies on 10 task families,
-with 2 model behaviors, in 6 languages:
+`python scripts/run_eval.py` runs 5 context policies on 11 task families,
+with 2 model behaviors, in 7 languages:
 
 | Arm | Task success | Token savings | Constraint survival |
 |---|---|---|---|
 | Full history (baseline) | 1.00 except injection | 0% | 100% |
-| Naive truncation | **0.00** | 48-61% | 0% |
+| Naive truncation | **0.00** | 48-84% | 0% |
 | Observation masking | **0.00 on aggregate + injection** | 27-60% | 100% |
-| **Aperture** | **1.00 on all 10** | **32-72%** | **100%** |
+| **Aperture** | **1.00 on all 11** | **32-72%** | **100%** |
 
 > These are deterministic stub models. They answer when the evidence is in
 > context and make something up (or say UNKNOWN) when it is not. The suite
@@ -301,8 +301,9 @@ right now.
 | Groq, Together, DeepSeek, Mistral, vLLM, llama.cpp, OpenRouter, ... | OpenAI-compatible | same as OpenAI |
 
 Multilingual: script-aware token estimates and retrieval for Chinese,
-Japanese and Korean, Arabic and Urdu, Hindi and other Devanagari, Cyrillic,
-Greek, Hebrew and accented Latin. Each has eval tasks and regression tests.
+Japanese and Korean, Arabic, Urdu and Persian, Hindi and other Devanagari,
+Cyrillic, Greek, Hebrew and accented Latin. The deterministic retrieval
+tasks cover English, Chinese, Spanish, Arabic, Hindi, Urdu and Persian.
 
 ## Security model
 
