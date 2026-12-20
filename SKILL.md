@@ -62,7 +62,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 661 tests
+python -m pytest tests/ -q            # 670 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -191,9 +191,9 @@ high-water mark); the audit then projects under a binding budget.
   the context you actually want the model to reason over - often 20-40k
   for tool-heavy agents - not to the model's maximum minus the reply.
 - **Count tokens like your provider does.** The built-in estimator is
-  char-based and undercounts English by ~1.3-1.5x. Call
-  `calibrate_token_counter([(prompt_text, usage.input_tokens), ...])` once
-  at startup, or `set_token_counter(your_tokenizer)`.
+  char-based: about right for English prose and code, 1.5-1.8x too low for
+  compact JSON and logs. Call `calibrate_token_counter(samples)` once at
+  startup; `references/tuning.md` has recipes for OpenAI, Anthropic and Gemini.
 - **Cache economics.** Below `compact_high` (0.72) the window is
   append-only, so the provider cache stays valid; one compaction cuts to
   `compact_low` (0.35). On short sessions full history can be cheaper -

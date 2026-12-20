@@ -234,7 +234,7 @@ then get smarter.
 | **Done.** Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
 | **Done.** Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
 | **Done.** Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |
-| Token-counter recipes for tiktoken, Anthropic and Gemini | Planned (#6) | three tested recipes |
+| **Done.** Token-counter recipes for tiktoken, Anthropic and Gemini | Planned (#6) | three tested recipes in [tuning.md](../references/tuning.md#calibrating-token-counts) |
 | Live results from real models | Planned (#4) | repeated runs on at least one large model |
 
 ### Phase 2: widen it

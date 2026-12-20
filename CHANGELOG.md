@@ -199,6 +199,17 @@
   live session.
 - Shortening long text is about 3 times faster, with the same result.
 
+### Token counting
+
+- Added calibration recipes for `tiktoken`, Anthropic and Gemini (#6).
+- **Fixed:** shortened text was measured with the built-in counter even after
+  `set_token_counter` or `calibrate_token_counter`, so it could be half or
+  several times the intended size. `archive_tool=True` also counted its
+  results with the built-in one.
+- **Corrected:** the docs said the estimate is 1.3-1.5x too low for English.
+  Against `o200k_base` it is about right for prose and code, and 1.5-1.8x too
+  low for compact JSON and logs.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

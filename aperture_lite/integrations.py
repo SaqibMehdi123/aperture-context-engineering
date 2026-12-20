@@ -49,7 +49,7 @@ from typing import Any, Callable, Generator, Iterator
 from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest
 from aperture_lite.emit import _sys_text, split_system
 from aperture_lite import engine
-from aperture_lite.engine import SPAN_TOOL_RESULT, Curator, Span, estimate_tokens
+from aperture_lite.engine import SPAN_TOOL_RESULT, Curator, Span
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 
 __all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook",
@@ -92,7 +92,7 @@ class ApertureHandle:
                 text = bind_tools(ap)[1]("archive_search", arguments, max_tokens=max(200, room // 2))
             except Exception as exc:  # noqa: BLE001 - a failed search must not fail the request
                 text = f"The archive search failed ({type(exc).__name__}). Answer with what you have."
-        self.recalls.append({"arguments": arguments, "tokens": estimate_tokens(text), "usage": usage})
+        self.recalls.append({"arguments": arguments, "tokens": engine.estimate_tokens(text), "usage": usage})
         return text
 
 
