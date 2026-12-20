@@ -149,7 +149,7 @@ one:
 | # | Condition | Today |
 |---|---|---|
 | 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
-| 2 | The budget covers everything sent, including tool definitions | messages and system text only |
+| 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
 | 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | exact words only |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first three |
 | 5 | The archive can be stored outside memory, with expiry and deletion | in memory, plus whole-session checkpoints |
@@ -166,7 +166,8 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules. The appendix reproduces 4-6 and shows 1-3 fixed.
+plainly stated rules, and gap 4 is fixed. The appendix reproduces 5-6 and
+shows 1-4 fixed.
 
 | # | Gap | What happens | Workaround today |
 |---|---|---|---|
@@ -174,7 +175,7 @@ plainly stated rules. The appendix reproduces 4-6 and shows 1-3 fixed.
 | 2 | ~~Rules inside long messages are lost~~ **Fixed** | the rule sentences stay when the long message leaves | - |
 | 3 | ~~Changed rules go stale~~ **Fixed** | the old rule and the change are both kept, in order | - |
 | 1b | **Loosely phrased rules are not recognised**, in every language. **Fixed for short messages** | detection finds 23 of 64 everyday phrasings it was not tuned on (`python tests/rule_phrases.py`). Short user messages are now kept whatever they say, so all 64 survive. A loose rule inside a message over 60 tokens is still lost | use the system prompt, `constraints()`, or a `constraint_detector` |
-| 4 | **Tool definitions are not counted** | 20 tools of about 3,800 estimated tokens passed a 900-token budget with `over_budget=False` | subtract them from the budget by hand |
+| 4 | ~~Tool definitions are not counted~~ **Fixed** | the wrappers and the LangChain middleware count them; other entry points take `tools=`. `report.tool_tokens` shows the estimate | - |
 | 5 | **Text is not normalized** | once a fact has left the window, a question whose key words use Arabic letter forms misses it when it was written with Persian ones (it still works if enough other words match). Persian digits asked for in Latin digits are missed too | none |
 | 6 | **The multilingual eval does not test language search** | every language family still passes with an ASCII-only tokenizer, because the numbered question alone triggers recall. Unit tests do cover word search in four languages | none |
 | 7 | **Paraphrases are not recalled** (known, #9) | "Who signed off on giving the money back?" does not find "approved the refund" | give the model `archive_search` |
@@ -226,7 +227,7 @@ then get smarter.
 | **Done.** Store the rule sentence on its own, not the whole message | New (gap 2); [3] reports over 90% retention with a similar idea | a rule at the end of a long message survives |
 | **Done.** Rule changes: when a newer user turn touches a pinned rule, keep both in order. Never let tool output do this | New (gap 3) | the model sees the old rule and the change |
 | **Done.** Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; input tokens on the eval rose 1.6% |
-| Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
+| **Done.** Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
 | Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
 | Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |
 | Token-counter recipes for tiktoken, Anthropic and Gemini | Planned (#6) | three tested recipes |
@@ -399,7 +400,7 @@ tools = [{"type": "function", "function": {"name": f"t{i}", "description": "long
                                            "parameters": {}}} for i in range(20)]
 client = wrap_openai(FakeClient, token_budget=900)
 client.chat.completions.create(model="x", messages=[{"role": "user", "content": "hi"}], tools=tools)
-print("Tool tokens", estimate_tokens(str(tools)), "over_budget", client.aperture.last_report.over_budget)  # 3838 False
+print("Tool tokens", estimate_tokens(str(tools)), "over_budget", client.aperture.last_report.over_budget)  # True (False in 0.13.1)
 
 # Gap 5: letter forms and digits. Short user messages now stay anyway, so
 # that is turned off here to test the archive search itself
