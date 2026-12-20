@@ -160,8 +160,9 @@ def test_stale_question_can_still_age_out_by_count():
     # Hysteresis is disabled (compact_high ~ 0) so the count cap applies on
     # every step; first-user pinning is off because this test targets the
     # aging mechanic, not the task-statement guarantee (covered in v0.6).
+    # v0.14: short user turns are kept in a note by default; off here too.
     ap = Curator(token_budget=10_000, threshold=0.0, keep_n=1, dedupe_at=1.1,
-                 auto_readmit=False, session_id="age", pin_first_user=False,
+                 auto_readmit=False, session_id="age", pin_first_user=False, user_turn_share=0,
                  compact_high=0.001, compact_low=0.0)
     ap.system("sys")
     ap.ingest("old question about vault 9", role="user")

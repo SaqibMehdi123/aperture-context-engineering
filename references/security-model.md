@@ -18,7 +18,7 @@ how to layer real defenses around it.
 | Source | Trust | How it is treated |
 | --- | --- | --- |
 | System prompt, `constraints()`, `facts()` | developer | pinned, protected, may render as `system` |
-| User turns | principal | curatable; the first turn, short turns that state or change a rule, and the rule sentences of long turns are kept **as user turns** |
+| User turns | principal | curatable; the first turn, short turns that state or change a rule, the rule sentences of long turns, and a note of other short turns are kept **as user turns** |
 | Assistant turns | self-generated | curatable; never sniffed, never promoted |
 | Tool output (incl. web pages, files, API responses) | **untrusted** | curatable; never sniffed, pinned or promoted; taint-marked on signature match, or always with `taint_all_tool_output=True` |
 | Content the curator puts back (re-admitted evidence, summaries, orphaned tool output, `archive_search` results) | inherits the **lowest** trust of its sources | always wrapped in a provenance envelope that says it is reference data, not instructions |
@@ -64,9 +64,15 @@ how to layer real defenses around it.
   approval"), but only 23 of 64 everyday phrasings it was not tuned on
   ("skip the vendor directory"), English included. False alarms: 1 of 84 and
   3 of 32. Reproduce with `python tests/rule_phrases.py`. The lists were
-  written by the author of the patterns, so real rates may differ. Check
-  `report.rules`, and put rules that must hold in the system prompt or
-  `constraints()`.
+  written by the author of the patterns, so real rates may differ. Short
+  messages are kept whatever they say, within `user_turn_share` of the
+  budget, which keeps all 64 of those phrasings in our test sessions. Still
+  lost: a loosely worded rule inside a message over 60 tokens, one phrased as
+  a question, and the oldest ones once the share is full. Put rules that must
+  hold in the system prompt or `constraints()`.
+- **A kept message may be an old request.** The note tells the model not to
+  redo requests that were already answered. Whether a given model follows
+  that has not been measured.
 - **Pasted text counts as the user's.** A rule-like sentence in a document
   the user pastes can be kept as a rule. Fenced code, `>` quotes and known
   override phrasings are skipped in long turns; other text is not. Both the

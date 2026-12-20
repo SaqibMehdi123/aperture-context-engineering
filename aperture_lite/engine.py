@@ -58,7 +58,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
 from aperture_lite.archive import SpanArchive, tokenize
-from aperture_lite.rules import find_rule_changes, find_rules, looks_like_constraint, rule_strength
+from aperture_lite.rules import ends_with_question, find_rule_changes, find_rules, looks_like_constraint, rule_strength
 from aperture_lite.trace import SurvivalProbes, TraceLedger
 
 __all__ = [
@@ -201,6 +201,15 @@ SUMMARY_ENVELOPE = (
 # stays in the turn's place and in the user's voice, so a later change to a
 # rule still comes after the rule it changes.
 RULE_EXCERPT_HEAD = "[kept from an earlier user message; the full text is archived]"
+# Short user turns that left the window, in one note (v0.14). Rule detection
+# misses loosely worded rules ("skip the vendor directory") in every language;
+# keeping the user's short messages does not depend on wording. The head guards
+# against doing a finished request twice, without claiming that all are done.
+USER_NOTE_HEAD = (
+    "[earlier user messages: instructions in them may still apply; "
+    "do not redo requests that were already answered]"
+)
+_SHORT_TURN_TOKENS = 60
 # Placeholder that replaces a provider-native tool result once it leaves the
 # window (the client-side analog of Anthropic's clear_tool_uses context
 # editing): the call/result pair stays structurally valid, the full output
@@ -288,6 +297,18 @@ def _text_only_raw(raw: str | None, text: str) -> str | None:
     like = next((b for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), {})
     block = {"type": like["type"], "text": text} if like.get("type") else {"text": text}
     return json.dumps({**data, key: [block]}, ensure_ascii=False, sort_keys=True)
+
+
+def _user_words(span: Span) -> str:
+    """The text a user typed, without the markup of provider-native blocks."""
+    raw = span.meta.get("raw_msg")
+    if not raw:
+        return span.content
+    data = json.loads(raw)
+    blocks = data.get("parts", data.get("content"))
+    if not isinstance(blocks, list):
+        return span.content
+    return "\n".join(b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str))
 
 
 def _digest(text: str) -> str:
@@ -1124,6 +1145,8 @@ def missing_evidence(query: str, window: Window, exclude_span_id: str | None = N
     for s in window.spans:
         if exclude_span_id is not None and s.span_id == exclude_span_id:
             continue
+        if s.meta.get("user_note"):
+            continue  # "read batch 17" is not what batch 17 said
         w |= s.salient_set()
     return {t for t in specific_references(query) if t not in w}
 
@@ -1254,6 +1277,7 @@ class Curator:
         progress_note: bool = True,
         rule_share: float = 0.2,
         constraint_detector: Callable[[str], Iterable[str]] | None = None,
+        user_turn_share: float = 0.1,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1292,6 +1316,9 @@ class Curator:
         # detection: it returns the rule sentences of a user turn, verbatim.
         self.rule_share = rule_share
         self.constraint_detector = constraint_detector
+        # v0.14: short user turns that left the window stay in a note of at
+        # most this fraction of the budget; 0 turns it off.
+        self.user_turn_share = user_turn_share
         # B4 optional: recite the task next to the system prompt.
         self.goal_anchor = goal_anchor
         self.keep_error_lines = keep_error_lines
@@ -1580,13 +1607,75 @@ class Curator:
 
     def _rule_excerpt(self, span: Span, rules: list[tuple[int, str]]) -> Span:
         content = "\n".join([RULE_EXCERPT_HEAD, *(r for _, r in rules)])
-        meta = {k: v for k, v in span.meta.items() if k not in ("raw_msg", "elided")}
-        meta["rule_excerpt"] = "true"
-        meta["rules"] = json.dumps([list(r) for r in rules], ensure_ascii=False)
+        return self._stand_in(span, content, rule_excerpt="true",
+                              rules=json.dumps([list(r) for r in rules], ensure_ascii=False))
+
+    @staticmethod
+    def _stand_in(span: Span, content: str, **meta: str) -> Span:
+        """`span` reduced to `content`, pinned, in the same message shape."""
+        meta = {**{k: v for k, v in span.meta.items() if k not in ("raw_msg", "elided")}, **meta}
         raw = _text_only_raw(span.meta.get("raw_msg"), content)
         if raw:
             meta["raw_msg"] = raw
         return replace(span, content=content, pinned=True, extra_tokens=_raw_overhead(raw, content), meta=meta)
+
+    # -- short user turns (v0.14) ------------------------------------------------
+    def _keep_turn(self, span: Span) -> Span | None:
+        """A note holding `span` when it is a short user turn that could be a
+        standing instruction. Questions and one-word replies are not."""
+        if self.user_turn_share <= 0 or span.span_class != SPAN_CONVERSATION or span.meta.get("re_admitted"):
+            return None
+        text = _user_words(span).strip()
+        if estimate_tokens(text) > _SHORT_TURN_TOKENS or ends_with_question(text) or len(tokenize(text)) < 2:
+            return None
+        return self._user_note(span, [text])
+
+    def _user_note(self, span: Span, turns: list[str]) -> Span:
+        return self._stand_in(span, "\n".join([USER_NOTE_HEAD, *(f"- {t}" for t in turns)]),
+                              user_note=json.dumps(turns, ensure_ascii=False))
+
+    def _fit_user_turns(self) -> None:
+        """Merge neighbouring notes and hold them within `user_turn_share`.
+        A turn that a later one repeats with other numbers ("read batch 3",
+        "read batch 4") goes first, then the oldest. All stay archived."""
+        later: list[set[str]] = []
+        spans: list[Span] = []
+        notes: list[tuple[int, list[str]]] = []  # (index in the reversed list, turns)
+        for s in reversed(self.window.spans):
+            is_note = "user_note" in s.meta
+            turns = json.loads(s.meta["user_note"]) if is_note else (
+                [_user_words(s)] if s.span_class == SPAN_CONVERSATION and s.tokens <= 2 * _SHORT_TURN_TOKENS else [])
+            fresh: list[str] = []
+            for t in reversed(turns):
+                words = tokenize(t)
+                words = {w for w in words if not any(c.isdigit() for c in w)} or words
+                if not is_note or all(_jaccard(words, w) < 0.6 for w in later):
+                    fresh.insert(0, t)
+                later.append(words)
+            if not is_note:
+                spans.append(s)
+            elif fresh and notes and notes[-1][0] == len(spans) - 1:
+                notes[-1][1][:0] = fresh  # next to the previous note: one note
+                spans[-1] = s
+            elif fresh:
+                notes.append((len(spans), fresh))
+                spans.append(s)
+        room = int(self.token_budget * self.user_turn_share)
+        head = estimate_tokens(USER_NOTE_HEAD) + 1
+        used = sum(head + sum(estimate_tokens(t) + 2 for t in turns) for _, turns in notes)
+        for _, turns in reversed(notes):  # oldest note first
+            while turns and used > room:
+                used -= estimate_tokens(turns.pop(0)) + 2 + (0 if turns else head)
+        for i, turns in notes:
+            if not turns:
+                spans[i] = None
+            elif json.loads(spans[i].meta["user_note"]) != turns:
+                spans[i] = self._user_note(spans[i], turns)
+        self.window.spans = [s for s in reversed(spans) if s is not None]
+
+    def _left_behind(self, span: Span) -> Span | None:
+        """What stays in the place of a span that leaves the window."""
+        return self._keep_rules(span) or self._keep_turn(span)
 
     def _fit_rules(self) -> list[str]:
         """Hold all rule excerpts within `rule_share`. A rule repeated later
@@ -1803,7 +1892,7 @@ class Curator:
                         cleared if s.span_id == d.span_id else s for s in self.window.spans
                     ]
                 else:
-                    kept = self._keep_rules(span)
+                    kept = self._left_behind(span)
                     self.window.spans = [
                         kept if s.span_id == d.span_id else s
                         for s in self.window.spans
@@ -1855,7 +1944,10 @@ class Curator:
 
         # optional lossy summarization when lossless operators were not enough
         summarized_all = self._maybe_summarize()
-        rules_omitted = self._fit_rules() if dropped_all or summarized_all else []
+        rules_omitted: list[str] = []
+        if dropped_all or summarized_all:
+            rules_omitted = self._fit_rules()
+            self._fit_user_turns()
 
         re_admitted = self._re_admit() if self.auto_readmit else []
 
@@ -2174,7 +2266,7 @@ class Curator:
         # rules are kept verbatim, never left to the summary
         self.window.spans = [
             kept for s in self.window.spans
-            if (kept := self._keep_rules(s) if s.span_id in batch_ids else s) is not None
+            if (kept := self._left_behind(s) if s.span_id in batch_ids else s) is not None
         ]
         meta = {"summarized": "true", "n_sources": str(len(batch))}
         if any(s.span_class == SPAN_TOOL_RESULT for s in batch) and (
@@ -2238,7 +2330,8 @@ class Curator:
                 s.span_class == SPAN_CONVERSATION
                 and s.span_id != self._pending_query_id
                 and s.meta.get("re_admitted") != "true"
-                and s.meta.get("rule_excerpt") != "true"  # the archived row has the full turn
+                and not s.meta.get("rule_excerpt")  # the archived rows have the full turns
+                and not s.meta.get("user_note")
             ):
                 try:
                     candidates.append((int(s.span_id[1:]), s.content))
@@ -2320,7 +2413,7 @@ class Curator:
             # trigger 3 precheck: rare content words absent from the window
             window_words: set[str] = set()
             for s in self.window.spans:
-                if s.span_id == self._pending_query_id:
+                if s.span_id == self._pending_query_id or s.meta.get("user_note"):
                     continue
                 window_words |= s.token_set()
             missing_words = q_tokens - window_words
@@ -2362,8 +2455,11 @@ class Curator:
             accepted = bool(strong_overlap) or (carries_ref and score >= _STRONG_MATCH) or anchor
             if not accepted:
                 continue
-            if any(s.content == h.content for s in self.window.spans):
-                continue  # already re-admitted earlier
+            if any(
+                s.content == h.content or h.content in json.loads(s.meta.get("user_note", "[]"))
+                for s in self.window.spans
+            ):
+                continue  # already re-admitted earlier, or kept in the note
             evidence_first = 0 if h.span_class in (SPAN_TOOL_RESULT, SPAN_FACT) else 1
             candidates.append(
                 (-len(strong_overlap), -score, evidence_first, h.span_id, h, strong_overlap)
@@ -2623,6 +2719,7 @@ class Curator:
             "fact_pin_budget": self.fact_pin_budget,
             "progress_note": self.progress_note,
             "rule_share": self.rule_share,
+            "user_turn_share": self.user_turn_share,
             "auto_readmit": self.auto_readmit,
             "readmit_top_k": self.readmit_top_k,
             "session_id": self.session_id,
