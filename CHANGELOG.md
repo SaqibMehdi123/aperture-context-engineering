@@ -174,6 +174,14 @@
 - **Measured:** `scripts/run_eval.py` still scores 1.00 on all 17 families,
   with 1% fewer input tokens; savings per family are now 34-73%.
 
+### Fixed: long Bedrock Converse sessions are valid requests
+
+- Notes and restored evidence were written as plain strings, and turns left
+  next to each other had the same role. Converse accepts only content blocks
+  and alternating roles, so a compacted session could be rejected. Text is
+  now sent as blocks, and neighbouring turns of one role are joined. Checked
+  against the request model that ships with `botocore`, not the live API.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

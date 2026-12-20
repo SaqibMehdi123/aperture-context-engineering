@@ -226,7 +226,7 @@ One deterministic 60-step loop: on short sessions full history wins under strong
 | openai_pairs_atomic | PASS | 0 tool outputs demoted to user turns (pre-0.9: the oldest calls left first) |
 | readmit_provenance | PASS | re-admitted injected tool output: tainted, enveloped, question stays last (pre-0.9: last msg, untainted) |
 | restore_searchable | PASS | archive search after Curator.from_json (pre-0.9: 0 hits - index not rebuilt) |
-| incremental_exact | PASS | MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session |
+| incremental_exact | PASS | MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session |
 | anthropic_split_system | PASS | split_system() yields system= text + a messages list with no role=system entries |
 | signature_paraphrase | LIMIT | signature taint misses a paraphrased override (matched=False) - use taint_all_tool_output=True |
 | spotlight_paraphrase | PASS | taint_all_tool_output=True delimits every tool output, paraphrase included |

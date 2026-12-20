@@ -228,6 +228,30 @@ def _to_gemini(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def is_bedrock(message: Any) -> bool:
+    """Bedrock Converse marks content blocks by key, not by "type"."""
+    content = message.get("content") if isinstance(message, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and "type" not in b and b.keys() & {"text", "toolUse", "toolResult"} for b in content)
+
+
+def _to_bedrock(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Converse takes content blocks only, and user and assistant turns must
+    alternate: give the curator's own notes that form and join neighbours."""
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.get("role") == "system":  # sent apart, see split_system
+            out.append(m)
+            continue
+        content = m.get("content")
+        blocks = content if isinstance(content, list) else [{"text": _sys_text(content)}]
+        if out and out[-1].get("role") == m.get("role"):
+            out[-1] = {**out[-1], "content": [*out[-1]["content"], *blocks]}
+        else:
+            out.append({**m, "content": blocks})
+    return out
+
+
 def spans_to_messages(
     spans: Iterable[Any],
     merge_system: bool = False,
@@ -264,6 +288,8 @@ def spans_to_messages(
         messages = _fix_tool_pairing(messages)
     if dialect == "gemini":
         messages = _to_gemini(messages)
+    elif dialect == "bedrock":
+        messages = _to_bedrock(messages)
     return messages
 
 

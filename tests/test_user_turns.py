@@ -115,7 +115,11 @@ def test_the_note_has_the_provider_shape_of_its_turn(shape):
                                         "parts": [{"text": m["content"]}]} for m in msgs]
     out, _ = keep(msgs)
     (kept,) = [m for m in out if LOOSE in text_of([m])]
-    assert kept == {"role": "user", key: [{**turn[key][0], "text": f"{USER_NOTE_HEAD}\n- {LOOSE}"}]}
+    block = {**turn[key][0], "text": f"{USER_NOTE_HEAD}\n- {LOOSE}"}
+    if shape == "bedrock":  # joined with the user turns next to it
+        assert block in kept["content"] and all(list(b) == ["text"] for b in kept["content"])
+    else:
+        assert kept == {"role": "user", key: [block]}
     assert validate_messages(out)["ok"]
 
 
