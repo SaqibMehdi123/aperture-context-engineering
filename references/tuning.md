@@ -42,7 +42,9 @@ Every knob below is a `Curator` argument. `MessageCurator` and
 
 Adapter-only: `protect_substrings` (pin USER turns containing any of these,
 case-insensitive), `merge_system` (one leading system message),
-`fail_open` (return the original list on any error; default True).
+`fail_open` (return the original list on any error; default True),
+`keep_thinking` (keep Claude's thinking blocks after a cut; default False, see
+[integration.md](integration.md#thinking-blocks)).
 
 ## Tool definitions
 

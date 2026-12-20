@@ -713,6 +713,43 @@ def to_messages(spans, merge_system: bool = False, api_safe: bool = True) -> lis
     return spans_to_messages(spans, merge_system=merge_system, api_safe=api_safe)
 
 
+def _thinking_mark(block: Any) -> str | None:
+    """What identifies a thinking block of Claude (its signature), or None
+    for any other block."""
+    if not isinstance(block, dict):
+        return None
+    if block.get("type") == "thinking":
+        return str(block.get("signature"))
+    if block.get("type") == "redacted_thinking":
+        return str(block.get("data"))
+    return json.dumps(block["reasoningContent"], sort_keys=True) if "reasoningContent" in block else None  # Bedrock
+
+
+def _thinking_marks(content: Any) -> list[str]:
+    blocks = content if isinstance(content, list) else []
+    return [mark for b in blocks if (mark := _thinking_mark(_plain(b) if hasattr(b, "model_dump") else b)) is not None]
+
+
+def _not_thinking(blocks: list[Any]) -> list[Any]:
+    """The blocks of an assistant turn without its thinking."""
+    plain = [_plain(b) if hasattr(b, "model_dump") else b for b in blocks]
+    rest = [b for b in plain if _thinking_mark(b) is None]
+    if rest or not plain:
+        return rest
+    return [{"text": "..."} if "reasoningContent" in plain[0] else {"type": "text", "text": "..."}]  # may not be empty
+
+
+def _without_thinking(span: Span) -> Span:
+    message = json.loads(span.meta["raw_msg"])
+    raw = _raw({**message, "content": _not_thinking(message["content"])})
+    extra = span.extra_tokens + _eng._raw_overhead(raw, span.content) - _eng._raw_overhead(span.meta["raw_msg"], span.content)
+    return replace(span, extra_tokens=extra, meta={**span.meta, "raw_msg": raw})
+
+
+def _as_sent(span: Span) -> tuple[Any, ...]:
+    return span.span_class, span.content, span.meta.get("raw_msg"), span.meta.get("msg_extra")
+
+
 def _msg_digest(m: Any) -> str:
     try:
         s = json.dumps(m, ensure_ascii=False, sort_keys=True, default=lambda x: _plain(x) if hasattr(x, "model_dump") else str(x))
@@ -754,6 +791,7 @@ class MessageCurator:
         auto_readmit: bool = True,
         merge_system: bool = False,
         fail_open: bool = True,
+        keep_thinking: bool = False,
         **curator_kwargs: Any,
     ) -> None:
         if threshold is not None:  # legacy knob: only forwarded when set
@@ -773,6 +811,11 @@ class MessageCurator:
         self.merge_system = merge_system
         self.fail_open = fail_open
         self._protect = [s.lower() for s in (protect_substrings or [])]
+        # Claude's thinking blocks are valid only after an unchanged history, so
+        # those behind a cut are dropped. Set this for models that use
+        # thinking={"type": "enabled"}: they have no such check, and need them
+        self.keep_thinking = keep_thinking
+        self._stale_thinking: set[str] = set()
         self._warned = False
         self.replays = 0  # full rebuilds (history edited / first call)
         self._reset()
@@ -780,6 +823,7 @@ class MessageCurator:
     def _reset(self) -> None:
         self.ap = Curator(**self._cfg)
         self._digests: list[str] = []
+        self._tools_sent: list[str] | None = None
         self._dialect: str | None = None
         self._last = None
 
@@ -806,6 +850,18 @@ class MessageCurator:
                 self._warned = True
                 _log.warning("messages are sent as they are, not curated (%s); see report.error", type(exc).__name__)
             return (list(messages) if isinstance(messages, list) else messages), rep
+
+    def _drop_stale_thinking(self, expected: list[tuple[Any, ...]]) -> None:
+        """Remove the thinking blocks that Claude would no longer accept: all
+        that come after the first change to what it saw, tools included."""
+        spans = self.ap.window.spans
+        changed = next((i for i, (s, e) in enumerate(zip(spans, expected)) if _as_sent(s) != e), len(expected))
+        for i, s in enumerate(spans):
+            if s.span_class != _eng.SPAN_ASSISTANT or "raw_msg" not in s.meta:
+                continue
+            marks = _thinking_marks(json.loads(s.meta["raw_msg"]).get("content"))
+            if marks and (i >= changed or not self._stale_thinking.isdisjoint(marks)):
+                spans[i] = _without_thinking(s)
 
     def _curate(self, messages, tools=None):
         from aperture_lite.emit import has_orphan_tool_message, is_bedrock, spans_to_messages
@@ -836,21 +892,29 @@ class MessageCurator:
             report.re_admitted.extend(self._last.re_admitted)
             report.rules_omitted.extend(self._last.rules_omitted)
 
+        # what the model saw when it wrote the next turn, plus the new messages
+        expected = [_as_sent(s) for s in ap.window.spans]
         for m, d in zip(messages[n:], digests[n:]):
             if self._dialect is None and isinstance(m, dict):
                 self._dialect = "gemini" if _is_gemini_message(m) else "bedrock" if is_bedrock(m) else None
+            seen = {s.span_id for s in ap.window.spans}
             _ingest_message(ap, m, self._protect)
+            expected += [_as_sent(s) for s in ap.window.spans if s.span_id not in seen]
             prepare()
             self._digests.append(d)
         if n == len(digests) and ap.window.token_budget < min(room, ap.window.total_tokens()):
             prepare()  # same messages as last time, but the tools grew past the room
         rep = self._last
+        sent = sorted(map(_msg_digest, tools)) if isinstance(tools, (list, tuple)) else []
+        if not self.keep_thinking:
+            self._drop_stale_thinking(expected if self._tools_sent in (None, sent) else [])
+        self._tools_sent = sent
 
         input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
         report.input_tokens = input_tokens
-        report.output_tokens = rep.window_tokens
+        report.output_tokens = ap.window.total_tokens()
         report.tool_tokens = ap.tool_tokens
-        report.over_budget = rep.window_tokens + ap.tool_tokens > ap.token_budget
+        report.over_budget = report.output_tokens + ap.tool_tokens > ap.token_budget
         report.rules = ap.rules()
         report.protected = [
             {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}

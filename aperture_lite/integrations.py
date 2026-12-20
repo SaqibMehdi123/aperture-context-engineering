@@ -46,7 +46,7 @@ import json
 import logging
 from typing import Any, Callable, Generator, Iterator
 
-from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest
+from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest, _not_thinking, _thinking_marks
 from aperture_lite.emit import _sys_text, split_system
 from aperture_lite import engine
 from aperture_lite.engine import SPAN_TOOL_RESULT, Curator, Span
@@ -144,6 +144,10 @@ class _ChatShape:
         return kwargs.get("n") in (None, 1)
 
     @staticmethod
+    def with_tools(kwargs: dict[str, Any], tools: list[Any]) -> dict[str, Any]:
+        return {**kwargs, "tools": tools}
+
+    @staticmethod
     def tool_name(tool: Any) -> Any:
         return _get(_get(tool, "function"), "name")
 
@@ -194,6 +198,13 @@ class _ResponsesShape(_ChatShape):
 class _AnthropicShape(_ChatShape):
     tool = anthropic_tool_schema()
     no_tools = {"type": "none"}
+
+    @staticmethod
+    def with_tools(kwargs: dict[str, Any], tools: list[Any]) -> dict[str, Any]:
+        # other tools make every thinking block so far invalid
+        return {**kwargs, "tools": tools, "messages": [
+            {**m, "content": _not_thinking(m["content"])} if m["role"] == "assistant" and isinstance(m["content"], list)
+            else m for m in kwargs["messages"]]}
 
     @staticmethod
     def supports(kwargs: dict[str, Any]) -> bool:
@@ -247,8 +258,10 @@ def _answer_searches(
         kwargs = {**kwargs, shape.key: [*kwargs[shape.key], *shape.exchange(response, results)]}
         if round_ == _MAX_RECALL_ROUNDS:  # enough: the next response is the caller's
             others = [t for t in kwargs["tools"] if t is not shape.tool]
-            kwargs = {**kwargs, "tools": others} if others else {**kwargs, "tool_choice": shape.no_tools}
+            kwargs = shape.with_tools(kwargs, others) if others else {**kwargs, "tool_choice": shape.no_tools}
         response = yield kwargs
+        # written after calls that the caller's history does not have
+        handle.curator._stale_thinking.update(_thinking_marks(_get(response, "content")))
     return response
 
 
@@ -343,7 +356,13 @@ class _AnthropicMessages(_Forward):
         # the system text is counted against the budget (it is always sent)
         # but never rewritten: the caller's `system=` goes out verbatim
         head = [{"role": "system", "content": sys_text}] if sys_text else []
-        _, turns = split_system(self._handle.curate(head + list(msgs), _sent_beside(kwargs)))
+        curator = self._handle.curator
+        keep = curator.keep_thinking
+        curator.keep_thinking = keep or _get(kwargs.get("thinking"), "type") == "enabled"
+        try:
+            _, turns = split_system(self._handle.curate(head + list(msgs), _sent_beside(kwargs)))
+        finally:
+            curator.keep_thinking = keep
         return {**kwargs, "messages": turns}
 
     def create(self, *args: Any, **kwargs: Any) -> Any:
