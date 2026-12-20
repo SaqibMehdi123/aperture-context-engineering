@@ -182,6 +182,7 @@ def test_dropped_spans_are_archived_and_searchable():
     ap.ingest("session start", role="user")  # the pinned task statement (B4)
     ap.ingest("The access code for vault 7 is 4242.", role="user")
     ap.prepare()
+    ap.ingest("Read the logs.", role="user")
     for i in range(6):
         ap.ingest(f"log filler number {i} " + "x " * 80, role="tool")
         ap.prepare()
@@ -273,6 +274,7 @@ def test_survival_probe_fails_when_content_gone():
     # ingest a plain constraint WITHOUT protection via a custom unprotected class
     ap.ingest("policy: refunds only if before cutoff", role="user")
     ap.register_probe("policy-intact", "conversation", "refunds only if")
+    ap.ingest("Read the logs.", role="user")
     for i in range(3):
         ap.ingest("filler " + "z " * 60, role="tool")
         rep = ap.prepare()

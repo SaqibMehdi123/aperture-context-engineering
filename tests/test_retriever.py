@@ -9,7 +9,7 @@ from test_rules import text_of
 
 FACT = "Maria approved the refund for the Henderson account."
 QUESTION = "Who signed off on giving the money back?"
-CONCEPTS = ({"refund", "money", "back"}, {"approved", "signed", "off"}, {"log", "line", "ok"}, {"weather", "rain"})
+CONCEPTS = ({"refund", "money", "back"}, {"approved", "signed", "off"}, {"log", "line", "ok"}, {"weather", "rain"}, {"read", "files"})
 
 
 def embed(texts):
@@ -86,7 +86,7 @@ def test_each_passage_is_embedded_once():
     msgs = session()
     mc.curate(msgs)
     mc.curate([*msgs, {"role": "assistant", "content": "Maria."}, {"role": "user", "content": "And who paid the money?"}])
-    passages = [t for t in seen if "?" not in t]
+    passages = [t for t in seen if "?" not in t and t != "Read the files."]  # both were also queries
     assert passages and len(passages) == len(set(passages))
 
 

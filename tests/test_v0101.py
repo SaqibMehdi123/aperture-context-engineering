@@ -54,16 +54,20 @@ def _anthropic_loop(n=45, payload=_json_log):
     return msgs
 
 
-def test_readmission_runs_once_per_user_turn_not_every_tool_step():
-    mc = MessageCurator(token_budget=4500, fail_open=False)
-    msgs = _openai_loop()
-    readmits_per_call = []
-    for k in range(3, len(msgs) + 1):
-        _, rep = mc.curate(msgs[:k])
-        readmits_per_call.append(len(rep.re_admitted))
-    # the task turn may trigger one search when it arrives; the 90 tool
-    # steps that follow must not keep re-fetching archived tool output
-    assert sum(readmits_per_call[5:]) == 0, readmits_per_call
+def test_a_tool_loop_does_not_keep_refetching_its_own_output():
+    def run(**options):
+        mc, msgs, restored, sent = MessageCurator(token_budget=4500, fail_open=False, **options), _openai_loop(), 0, 0
+        for k in range(3, len(msgs) + 1):
+            _, rep = mc.curate(msgs[:k])
+            restored += len(rep.re_admitted)
+            sent += rep.output_tokens
+        return restored, sent
+
+    # the task's own words match every log batch: over 90 tool steps that used
+    # to bring batches back each time and quadruple the tokens sent
+    restored, sent = run()
+    assert restored <= 2
+    assert sent < 1.15 * run(auto_readmit=False)[1]
 
 
 def _adjacent_pairs_ok(msgs) -> bool:

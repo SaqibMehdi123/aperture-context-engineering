@@ -153,6 +153,27 @@
   `scripts/run_eval.py` still scores 1.00 on all 17 families with the same
   token counts; the Anthropic 40-call check saves 84% (was 88%).
 
+### Fixed: the current request and its evidence stay through a tool loop
+
+- **The request the agent is working on no longer leaves the window.** Only
+  the first user message was pinned. In a later request, the first compaction
+  during its tool calls removed the request itself, or listed a short one
+  under "earlier user messages ... do not redo". In a 100-call test at 3,000
+  tokens it was visible on 7% of calls; now on all of them. A very long one is
+  shortened after the model has read it, keeping its start, rules and end.
+- **Evidence stays until the question is answered.** It was looked up once,
+  when the question arrived, and was gone a few tool calls later. After a cut
+  it is now looked up again and held, within 20% of the budget. In a synthetic
+  test of long loops it was visible on 24% of calls before and 99% now, for
+  0.3% more tokens.
+- **Limit:** when every new tool output contains the question's words and the
+  question names no number or id, word search still cannot tell the evidence
+  apart.
+- An old user turn restored from the archive no longer replaces a newer one in
+  the note of short user turns.
+- **Measured:** `scripts/run_eval.py` still scores 1.00 on all 17 families,
+  with 1% fewer input tokens; savings per family are now 34-73%.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

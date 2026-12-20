@@ -155,8 +155,8 @@ def test_bulky_pending_question_is_never_silently_dropped():
 
 
 def test_stale_question_can_still_age_out_by_count():
-    # the pending question is not immortal: once keep_n newer droppable
-    # spans exist it ages out (and stays recoverable from the archive).
+    # a question is not immortal: once a newer user turn replaces it, it
+    # ages out like any span (and stays recoverable from the archive).
     # Hysteresis is disabled (compact_high ~ 0) so the count cap applies on
     # every step; first-user pinning is off because this test targets the
     # aging mechanic, not the task-statement guarantee (covered in v0.6).
@@ -169,7 +169,13 @@ def test_stale_question_can_still_age_out_by_count():
     for i in range(4):
         ap.ingest(f"[log {i}] filler", role="tool")
         ap.prepare()
+    assert any("vault 9" in s.content for s in ap.window.spans), "still the turn being worked on"
+    ap.ingest("new question about the docks", role="user")
+    for i in range(4):
+        ap.ingest(f"[log {i + 4}] filler", role="tool")
+        ap.prepare()
     assert not any("vault 9" in s.content for s in ap.window.spans)
+    assert any("the docks" in s.content for s in ap.window.spans)
 
 
 # --------------------------------------------------------------------------
