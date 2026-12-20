@@ -40,8 +40,8 @@ A *bypass of a documented guarantee* is in scope.
 - **I/O surface.** The CLI and scripts read the transcript files you point
   them at. The eval and bench write reports under `results/`.
 - **Untrusted content handling.** Tool output and assistant text are never
-  promoted to protected instructions. Constraint sniffing applies only to
-  user turns, and pinned text has a size cap. Re-admitted and summarized
+  promoted to protected instructions. Rule detection applies only to user
+  turns, and kept text has a size cap. Re-admitted and summarized
   content is emitted inside a provenance envelope with its taint kept.
   Tool-call pairing is preserved, so curated lists stay valid for strict
   endpoints.

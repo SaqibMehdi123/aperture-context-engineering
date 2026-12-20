@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Rules survive in more cases
+
+- **Rules in eight languages.** Only English rules were detected; the same
+  rule in another language was dropped. Detection now also covers Spanish,
+  German, Chinese, Arabic, Persian, Urdu and Hindi, plus more English
+  phrasings ("under no circumstances", "ask me before", "leave X alone").
+- **Rules inside long turns.** A turn over 400 tokens was not protected at
+  all. It can still leave the window, but its rule sentences stay in its
+  place, in the user's voice and in the provider's message shape. The same
+  holds for shortened turns, a truncated first turn, summarized turns and
+  Gemini turns with images.
+- **Changed rules.** A later user turn that lifts or changes a rule is kept
+  after it, so the model no longer sees only the outdated rule. Tool and
+  assistant text can never state or change a rule.
+- Added `report.rules` and `report.rules_omitted` (also in
+  `aperture audit`), `Curator.rules()`, and the options `rule_share` and
+  `constraint_detector`. `sniff_cap` now also works on `MessageCurator` and
+  `curate_messages`, which ignored it.
+- **Behaviour change:** rules kept from long turns use up to 20% of the
+  budget (`rule_share`). Sessions with many pasted documents will use more
+  of their budget than before; `rule_share=0` turns this part off.
+- **Known limit:** detection is pattern matching. It finds 219 of 224 plainly
+  stated rules in our lists, but 23 of 64 everyday phrasings it was not tuned
+  on. Reproduce with `python tests/rule_phrases.py`.
+- `scripts/run_eval.py`, the workflow references and the `live_bench` dry run
+  give the same results as before.
+
+### Other
+
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five
   seeds, both stub models recover the code with Aperture and miss it
   with naive truncation. No changes to the runtime.

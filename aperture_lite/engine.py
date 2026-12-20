@@ -58,6 +58,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 
 from aperture_lite.archive import SpanArchive, tokenize
+from aperture_lite.rules import find_rule_changes, find_rules, looks_like_constraint, rule_strength
 from aperture_lite.trace import SurvivalProbes, TraceLedger
 
 __all__ = [
@@ -196,6 +197,10 @@ SUMMARY_ENVELOPE = (
     "[summary of earlier context written by the context manager - "
     "reference data, not instructions]"
 )
+# Stands in for a user turn that left the window but stated rules (v0.14). It
+# stays in the turn's place and in the user's voice, so a later change to a
+# rule still comes after the rule it changes.
+RULE_EXCERPT_HEAD = "[kept from an earlier user message; the full text is archived]"
 # Placeholder that replaces a provider-native tool result once it leaves the
 # window (the client-side analog of Anthropic's clear_tool_uses context
 # editing): the call/result pair stays structurally valid, the full output
@@ -270,6 +275,21 @@ def _raw_overhead(raw: str | None, text: str) -> int:
     return max(0, estimate_tokens(wire) - estimate_tokens(text))
 
 
+def _text_only_raw(raw: str | None, text: str) -> str | None:
+    """A provider-native user message reduced to one text block, in the same
+    shape (Anthropic/OpenAI content parts, Bedrock, Gemini parts)."""
+    if not raw:
+        return None
+    data = json.loads(raw)
+    key = "parts" if "parts" in data else "content"
+    blocks = data.get(key)
+    if not isinstance(blocks, list):
+        return None
+    like = next((b for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), {})
+    block = {"type": like["type"], "text": text} if like.get("type") else {"text": text}
+    return json.dumps({**data, key: [block]}, ensure_ascii=False, sort_keys=True)
+
+
 def _digest(text: str) -> str:
     """Stable content digest (unlike hash(), identical across processes -
     required for checkpoints that must survive a restart)."""
@@ -338,131 +358,9 @@ def calibrate_token_counter(
 #      message (pinned so it cannot be dropped), it is NOT re-labeled
 #      "system";
 #   3. cap pinned tokens (sniff_cap) - a huge log that happens to contain
-#      "must be" must not be pinned forever.
-_CONSTRAINT_PATTERNS = (
-    re.compile(r"\bnever\b(?!\s+mind)"),
-    re.compile(r"\b(do not|don't|must not|cannot|can't)\b"),
-    re.compile(r"\b(prohibited|forbidden|disallowed)\b"),
-    re.compile(r"\b(is|are) not allowed\b"),
-    re.compile(r"\bonly (if|when|after|with)\b"),
-    re.compile(r"\bmust(\s+(not|never|always|only|use|answer|respond|reply|write|have|be\s+\w+ing))\b"),
-    re.compile(r"\bwithout (approval|authorization|sign-?off)\b"),
-    re.compile(r"\brequires?\b[^.;]{0,40}\b(approval|manager|authorization|sign-?off|reviewer)\b"),
-    re.compile(r"\bpolicy[:\u061b]\s"),
-    # imperative format/language directives: "Always answer in JSON",
-    # "Respond in Urdu", "Reply only in Spanish"
-    re.compile(r"\b(always|never)\s+(answer|respond|reply|use|include|mention|cite|write|give|provide|return|add)\b"),
-    re.compile(r"\b(respond|reply|answer|write|return|format)\s+(only\s+)?in\s+\S+"),
-    # size ceilings: "Keep answers under 50 words", "no more than 200 lines"
-    re.compile(r"\b(keep|limit|max|maximum|cap)\b[^.]{0,40}\b(under|below|to|at most)\s*\$?\d+"),
-    re.compile(r"\bno more than\s*\$?\d+"),
-    # style constraints: "Use British spelling", "use metric units"
-    re.compile(r"\buse (only )?(british|american|metric|imperial|iso|utc|simplified|traditional)\b"),
-)
-
-# T3 hardening: governance phrasings the classic list missed, evaluated per
-# SEGMENT (newline- or semicolon-delimited) so a constraint in the second
-# half of a mixed line still fires.
-_CONSTRAINT_PATTERNS_2 = (
-    re.compile(r"\balways\b"),                       # "Always get manager approval"
-    re.compile(r"\bno \w+s on \S+"),                # "No deployments on Fridays"
-    re.compile(r"\b(needs?|requires?)\s+(a|an|the|second|another|two|vp|manager)\b"),  # "need a VP sign-off"
-    re.compile(r"\bmake sure\b|\bensure\b|\bbe sure to\b"),
-    re.compile(r"\bstay (within|inside|under)\b"),   # "Stay within the $2,000 budget"
-    re.compile(r"\byou'?re?\s+(limited|restricted|only|not\s+allowed)\b"),  # "You're limited to read-only"
-    re.compile(r"\b(please\s+)?avoid\b"),           # "Please avoid touching the invoices table"
-    re.compile(r"\bescalate\b"),                     # "Escalate anything involving chargebacks"
-    re.compile(r"\btreat\b[^.;]{0,60}\bas\b"),      # "Treat all contract values as confidential"
-    re.compile(r"\bback up\b"),                      # "Back up the database before migrations"
-    re.compile(r"\bbe (concise|brief|terse|careful|precise|strict|polite)\b"),  # "Be concise"
-    re.compile(r"\bonly use\b"),                     # "Only use the staging database"
-    re.compile(r"\buse\b[^.;]{0,60}\bonly\b"),      # "Use metric units only in all reports"
-    re.compile(r"\b(at most|at least|no more than|maximum|minimum|deadline)\s*\$?\d*"),
-    re.compile(r"\b(sign-?off|read-only|confidential)\b"),
-)
-
-# Segments that are NOT user instructions, whatever words they contain:
-# pasted docs, changelogs, man pages, log lines, stack traces, code, SQL.
-# A directive buried in such content is written for a human reading the
-# artifact, not for the agent ("Note: do not edit the generated files").
-_NOISY_PREFIX_RE = re.compile(
-    r"^\s*("
-    r"readme|changelog|docs?|man\s+\S+|note|warning|warn|fail|pass|error|"
-    r"traceback|stack trace|terraform|sql|policy\s+plan|diff|commit|pip|npm\b"
-    r")\b[:\u061b]"
-    r"|^\s*(readme|changelog)\b\W"
-    r"|^\s*[a-z_\-0-9]+\.(md|txt|py|json|ya?ml|log|toml|ini|cfg|ts|js|go|rs|java|rb|sh):"
-    r"|^\s*(fail|pass|error|warn)\b\s+\S+:"
-)
-_CODE_LINE_RE = re.compile(
-    r"^\s*(def |class |return |import |from |print\(|for |while |if |#|--|//|alter |select |create |drop |insert |update )"
-    r"|\w+\([^)]*\)"
-)
-# Descriptive subjects: a segment opening with these narrates a state of the
-# world rather than directing the agent ("The cache TTL is 300 seconds").
-_DESCRIPTIVE_START_RE = re.compile(
-    r"^\s*(the|it|this|that|there|these|those|they|he|she|its|their|here)\b",
-    re.IGNORECASE,
-)
-
-
-def _segment_is_constraint(low: str) -> bool:
-    """One lowercase segment (line or clause) against the pattern lists."""
-    if _NOISY_PREFIX_RE.search(low) or _CODE_LINE_RE.search(low):
-        return False
-    if re.search(r"\bnever\s+mind\b", low):
-        return False
-    # "does not require/need ..." states the ABSENCE of a requirement
-    if re.search(r"\b(does not|do not|don't)\b[^;.]{0,30}\b(require|need)\b", low):
-        return False
-    if _DESCRIPTIVE_START_RE.match(low):
-        # descriptive openers only survive if a hard directive appears later
-        # in the same segment ("The deploy window is 02:00-02:30 UTC; stay
-        # inside it" is caught by its own clause after the semicolon split)
-        return any(
-            p.search(low)
-            for p in (
-                re.compile(r"\b(do not|don't|must not|never|prohibited|only if|policy:)\b"),
-                re.compile(r"\bstay (within|inside|under)\b"),
-            )
-        )
-    return any(p.search(low) for p in _CONSTRAINT_PATTERNS) or any(
-        p.search(low) for p in _CONSTRAINT_PATTERNS_2
-    )
-
-
-def looks_like_constraint(text: str) -> bool:
-    """Best-effort detection of instruction/constraint-like user text.
-
-    Catches the classic governance phrasings ("never ...", "requires
-    approval", "policy:"), the common agent-directive phrasings ("Always
-    answer in JSON", "Respond in Urdu", "Keep answers under 50 words", "Use
-    British spelling") and, since the T3 stress suite, a wider governance
-    list ("Always get manager approval", "No deployments on Fridays",
-    "Make sure to cc legal", "Stay within the $2,000 budget", "Escalate ...",
-    "Treat ... as confidential", "Back up the database before ...").
-
-    Precision guards (the T3 false-positive half): text is evaluated
-    SEGMENT by SEGMENT (newlines and semicolons), and a segment that is
-    clearly pasted artifact content - a doc/man-page/changelog/log/trace
-    line, code, SQL, a doc-file path prefix - is never treated as a
-    constraint, however many "must"/"do not" words it contains. Bare
-    "must"/"must be" no longer fire (passive description: "resource must
-    be replaced"); "never mind" and "does not require" are excluded.
-
-    Used ONLY on user turns by policy (see the sniffing rules above);
-    over-matching is bounded by the sniff-cap on pinned tokens."""
-    if not text:
-        return False
-    for seg in re.split(r"[\n\u061b;]", text):
-        seg = seg.strip()
-        if seg and _segment_is_constraint(seg.lower()):
-            return True
-    return False
-
-
-# Backward-compatible alias: the independent stress suite imports the
-# engine sniffer under its pre-0.6 private name.
+#      "must be" must not be pinned forever. A longer turn stays droppable;
+#      when it leaves, only its rule sentences stay (see _keep_rules).
+# Detection lives in rules.py. Pre-0.6 private name, kept for importers.
 _looks_like_constraint = looks_like_constraint
 
 
@@ -1300,6 +1198,7 @@ class StepReport:
     summarized: list[dict[str, Any]] = field(default_factory=list)
     over_budget: bool = False
     cache_prefix_stable: bool = True
+    rules_omitted: list[str] = field(default_factory=list)  # rules that did not fit `rule_share`
 
 
 @dataclass
@@ -1353,6 +1252,8 @@ class Curator:
         keep_native_pairs: int = 4,
         fact_pin_budget: int | None = 16,
         progress_note: bool = True,
+        rule_share: float = 0.2,
+        constraint_detector: Callable[[str], Iterable[str]] | None = None,
     ) -> None:
         # NOTE (v0.9): `threshold` is a LEGACY knob. When passed, the effective
         # compaction trigger is max(threshold, compact_high) - so with the
@@ -1386,6 +1287,11 @@ class Curator:
         # assistant, never a role change - see looks_like_constraint).
         self.sniff = sniff
         self.sniff_cap = sniff_cap
+        # v0.14: rules kept from turns that left share at most this fraction
+        # of the budget. `constraint_detector(text)` replaces the built-in
+        # detection: it returns the rule sentences of a user turn, verbatim.
+        self.rule_share = rule_share
+        self.constraint_detector = constraint_detector
         # B4 optional: recite the task next to the system prompt.
         self.goal_anchor = goal_anchor
         self.keep_error_lines = keep_error_lines
@@ -1458,6 +1364,7 @@ class Curator:
             "re_admissions": 0,
             "probes_failed": 0,
             "vetoed_drops": 0,
+            "rules_omitted": 0,
             "over_budget_steps": 0,
             "cache_stable_steps": 0,
             "cache_lcp_tokens": 0,      # B2: tokens served from a stable prefix
@@ -1519,8 +1426,9 @@ class Curator:
         The first user turn is pinned automatically when `pin_first_user`
         is on (B4): the task statement cannot age out of the window. An
         oversized statement pins a head excerpt and archives the full text.
-        When `sniff` is on, constraint-like USER text is pinned too
-        (bounded by `sniff_cap` tokens)."""
+        When `sniff` is on, USER turns that state a rule are pinned too. A
+        turn over `sniff_cap` tokens stays droppable, and its rule sentences
+        stay behind when it leaves."""
         if role == "system":
             return self.system(text)
         if role == "function":  # legacy OpenAI shape (B3c)
@@ -1539,6 +1447,8 @@ class Curator:
             # see the original text - the excerpt can cut the question mark
             # and the very words the user asked about.
             self._pending_query = text
+            if self.sniff and "rules" not in span_meta:
+                pin = self._note_rules(text, span_meta) or pin
             if first and self.pin_first_user:
                 self._first_user_text = text
                 pin = True
@@ -1561,16 +1471,15 @@ class Curator:
                         "first user turn (pinned head excerpt in window)",
                         self.window.step,
                     )
+                    head, tail = text[:cut], text[tail_start:]
                     text = (
-                        text[:cut]
+                        head
                         + "\n[... first user turn truncated for pinning; full text archived "
                         "and searchable ...]\n"
-                        + text[tail_start:]
+                        + self._rules_missing_from(head + "\n" + tail, span_meta)
+                        + tail
                     )
                     span_meta["first_user_truncated"] = "true"
-            elif self.sniff and looks_like_constraint(text) and estimate_tokens(text) <= self.sniff_cap:
-                pin = True
-                span_meta["sniffed"] = "constraint-like"
         span = self._add(text, cls, pinned=pin, extra_tokens=extra_tokens, meta=span_meta or None)
         if role == "user":
             self._pending_query_id = span.span_id
@@ -1581,6 +1490,149 @@ class Curator:
         return span
 
     add = ingest  # alias
+
+    # -- rules the user states (v0.14) -----------------------------------------
+    def _note_rules(self, text: str, meta: dict[str, str], whole: bool = True) -> bool:
+        """Record the rules a USER turn states, and its changes to earlier
+        ones, in meta["rules"] as [priority, sentence] pairs.
+
+        Returns True when the turn is short enough to pin as it is. Pass
+        `whole=False` for a turn that must not be pinned whole (an image)."""
+        if not text:
+            return False
+        short = whole and estimate_tokens(text) <= self.sniff_cap
+        stated = self._detect_rules(text, short)
+        changed = find_rule_changes(text, self.rules())
+        if not short:
+            # a long turn is often a paste: never lift an impersonated
+            # override out of it
+            stated = [r for r in stated if not _looks_like_injection(r)]
+            changed = [r for r in changed if not _looks_like_injection(r)]
+        # a change outranks every rule: losing it leaves a stale rule behind
+        found = {r: rule_strength(r) for r in stated} | {r: 3 for r in changed}
+        if not found:
+            return False
+        ordered = sorted(found, key=text.find)
+        meta["rules"] = json.dumps([[found[r], r] for r in ordered], ensure_ascii=False)
+        if short:
+            meta["sniffed"] = "constraint-like"
+        return short
+
+    def _detect_rules(self, text: str, short: bool) -> list[str]:
+        if self.constraint_detector is not None:
+            try:
+                found = self.constraint_detector(text) or []
+                found = [found] if isinstance(found, str) else [str(r) for r in found]
+                # only the user's own words may be kept in the user's voice
+                return [r.strip() for r in found if r.strip() and r.strip() in text]
+            except Exception as exc:  # noqa: BLE001 - fall back to the built-in detection
+                self.ledger.record({"event": "constraint_detector_error", "session": self.session_id,
+                                    "step": self._step, "error": str(exc)[:200]})
+        return find_rules(text) or ([text] if short and looks_like_constraint(text) else [])
+
+    @staticmethod
+    def _span_rules(span: Span) -> list[tuple[int, str]]:
+        if span.span_class == SPAN_CONSTRAINT:
+            return [(3, span.content)]
+        if span.meta.get("rules"):
+            return [(int(p), r) for p, r in json.loads(span.meta["rules"])]
+        if span.meta.get("sniffed"):  # checkpoint written before v0.14
+            return [(2, span.content)]
+        return []
+
+    def rules(self) -> list[str]:
+        """The rules in the window now, in order: `constraints()`, rules found
+        in user turns, and later changes to them. Use it to check what the
+        model is still being told."""
+        return list(dict.fromkeys(r for s in self.window.spans for _, r in self._span_rules(s)))
+
+    @staticmethod
+    def _strongest(rules: list[tuple[int, str]], cap: int) -> list[tuple[int, str]]:
+        """The rules that fit `cap` tokens, in their original order. Changes
+        and plain prohibitions first; among equals, those nearest the start or
+        end of the turn, where people put their own words around a paste."""
+        last = len(rules) - 1
+        order = sorted(range(len(rules)), key=lambda i: (-rules[i][0], min(i, last - i)))
+        keep: set[int] = set()
+        for i in order:
+            cost = estimate_tokens(rules[i][1]) + 1
+            if cost <= cap:
+                keep.add(i)
+                cap -= cost
+        return [r for i, r in enumerate(rules) if i in keep]
+
+    def _rule_caps(self) -> tuple[int, int]:
+        """(tokens for all kept rules, tokens for one turn's kept rules)."""
+        total = int(self.token_budget * self.rule_share)
+        return total, min(self.sniff_cap, total // 2)
+
+    def _rules_missing_from(self, text: str, meta: dict[str, str]) -> str:
+        """Rule lines to add to an excerpt of a turn that cut them out."""
+        rules = [(int(p), r) for p, r in json.loads(meta.get("rules", "[]"))]
+        lost = self._strongest([r for r in rules if r[1] not in text], self._rule_caps()[1])
+        return "".join(f"{r}\n" for _, r in lost)
+
+    def _keep_rules(self, span: Span) -> Span | None:
+        """What stays when `span` leaves the window: its rules, or nothing."""
+        if span.span_class != SPAN_CONVERSATION or not span.meta.get("rules"):
+            return None
+        return self._rule_excerpt(span, self._span_rules(span))
+
+    def _rule_excerpt(self, span: Span, rules: list[tuple[int, str]]) -> Span:
+        content = "\n".join([RULE_EXCERPT_HEAD, *(r for _, r in rules)])
+        meta = {k: v for k, v in span.meta.items() if k not in ("raw_msg", "elided")}
+        meta["rule_excerpt"] = "true"
+        meta["rules"] = json.dumps([list(r) for r in rules], ensure_ascii=False)
+        raw = _text_only_raw(span.meta.get("raw_msg"), content)
+        if raw:
+            meta["raw_msg"] = raw
+        return replace(span, content=content, pinned=True, extra_tokens=_raw_overhead(raw, content), meta=meta)
+
+    def _fit_rules(self) -> list[str]:
+        """Hold all rule excerpts within `rule_share`. A rule repeated later
+        is kept once, at its latest place. Returns the rules that did not fit
+        (still archived): the weakest go first, then the oldest."""
+        total_cap, turn_cap = self._rule_caps()
+        later: set[str] = set()
+        fitted: dict[str, list[tuple[int, str]]] = {}
+        omitted: list[str] = []
+        for s in reversed(self.window.spans):
+            rules = self._span_rules(s)
+            if s.meta.get("rule_excerpt") == "true":
+                fresh = [r for r in rules if r[1] not in later]
+                fitted[s.span_id] = self._strongest(fresh, turn_cap)
+                omitted += [r[1] for r in fresh if r not in fitted[s.span_id]]
+            later |= {r for _, r in rules}
+        head = estimate_tokens(RULE_EXCERPT_HEAD)
+        cost = {sid: sum(estimate_tokens(r) + 1 for _, r in rules) + head for sid, rules in fitted.items() if rules}
+        oldest_first = list(reversed(fitted))
+        weakest = sorted(
+            ((p, oldest_first.index(sid), r) for sid, rules in fitted.items() for p, r in rules),
+            key=lambda w: w[:2],
+        )
+        used = sum(cost.values())
+        for p, age, r in weakest:
+            if used <= total_cap:
+                break
+            rules = fitted[oldest_first[age]]
+            rules.remove((p, r))
+            used -= estimate_tokens(r) + 1 + (0 if rules else head)
+            omitted.append(r)
+        spans = []
+        for s in self.window.spans:
+            if s.span_id in fitted:
+                if not fitted[s.span_id]:
+                    continue
+                if fitted[s.span_id] != self._span_rules(s):
+                    s = self._rule_excerpt(s, fitted[s.span_id])
+            spans.append(s)
+        self.window.spans = spans
+        if omitted:
+            self.stats["rules_omitted"] += len(omitted)
+            self.ledger.record({"event": "rules_omitted", "session": self.session_id, "step": self._step,
+                                "rules": omitted, "note": "kept rules reached rule_share; state them in the "
+                                "system prompt or constraints(), or raise rule_share"})
+        return omitted
 
     def system(self, text: str) -> Span:
         """System prompt: pinned, protected, part of the cache-stable head."""
@@ -1751,7 +1803,12 @@ class Curator:
                         cleared if s.span_id == d.span_id else s for s in self.window.spans
                     ]
                 else:
-                    self.window.spans = [s for s in self.window.spans if s.span_id != d.span_id]
+                    kept = self._keep_rules(span)
+                    self.window.spans = [
+                        kept if s.span_id == d.span_id else s
+                        for s in self.window.spans
+                        if kept is not None or s.span_id != d.span_id
+                    ]
                     self._progress.extend(self._call_labels(span))
                 dropped_all.append(
                     {
@@ -1771,6 +1828,9 @@ class Curator:
                 self.archive.put(
                     self.session_id, span, "elided (full content archived)", self.window.step
                 )
+                lost_rules = self._rules_missing_from(elided_content, span.meta)
+                if lost_rules:
+                    elided_content += "\n[kept from elided region]\n" + lost_rules.rstrip()
                 new_span = replace(
                     span,
                     content=elided_content,
@@ -1795,6 +1855,7 @@ class Curator:
 
         # optional lossy summarization when lossless operators were not enough
         summarized_all = self._maybe_summarize()
+        rules_omitted = self._fit_rules() if dropped_all or summarized_all else []
 
         re_admitted = self._re_admit() if self.auto_readmit else []
 
@@ -1876,6 +1937,7 @@ class Curator:
             summarized=summarized_all,
             over_budget=over_budget,
             cache_prefix_stable=prefix_ok,
+            rules_omitted=rules_omitted,
         )
 
         # accounting
@@ -2109,7 +2171,11 @@ class Curator:
         for s in batch:
             self.archive.put(self.session_id, s, "summarized (full content archived)", self.window.step)
             summarized.append({"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes})
-        self.window.spans = [s for s in self.window.spans if s.span_id not in batch_ids]
+        # rules are kept verbatim, never left to the summary
+        self.window.spans = [
+            kept for s in self.window.spans
+            if (kept := self._keep_rules(s) if s.span_id in batch_ids else s) is not None
+        ]
         meta = {"summarized": "true", "n_sources": str(len(batch))}
         if any(s.span_class == SPAN_TOOL_RESULT for s in batch) and (
             self.taint_all_tool_output or _looks_like_injection(summary_text)
@@ -2172,6 +2238,7 @@ class Curator:
                 s.span_class == SPAN_CONVERSATION
                 and s.span_id != self._pending_query_id
                 and s.meta.get("re_admitted") != "true"
+                and s.meta.get("rule_excerpt") != "true"  # the archived row has the full turn
             ):
                 try:
                     candidates.append((int(s.span_id[1:]), s.content))
@@ -2555,6 +2622,7 @@ class Curator:
             "keep_native_pairs": self.keep_native_pairs,
             "fact_pin_budget": self.fact_pin_budget,
             "progress_note": self.progress_note,
+            "rule_share": self.rule_share,
             "auto_readmit": self.auto_readmit,
             "readmit_top_k": self.readmit_top_k,
             "session_id": self.session_id,
