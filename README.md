@@ -275,8 +275,9 @@ into the history.
 
 **Languages.** Token estimates and search handle Latin, Chinese, Japanese,
 Korean, Arabic, Urdu, Persian, Devanagari, Cyrillic, Greek and Hebrew
-scripts. Search ignores accents, letter variants and digit styles, so
-"boveda" finds "bóveda". Rules are detected in English, Spanish, German,
+scripts. Search ignores accents, letter variants, digit styles and common
+English word endings, so "boveda" finds "bóveda" and "restarted" finds
+"restart". Rules are detected in English, Spanish, German,
 Chinese, Arabic, Persian, Urdu and Hindi.
 
 ## Results
@@ -389,7 +390,6 @@ change is listed in the [changelog][changelog]. Next:
 - Results from large models, including Claude with thinking ([#4][issue4])
 - Skip a cut that saves too little to be worth breaking the prompt cache
 - Retry once at a lower budget after a context-overflow error
-- Match word forms in search, so "restarted" finds "restart"
 
 The full list is in [ROADMAP.md][roadmap].
 

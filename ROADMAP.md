@@ -24,7 +24,6 @@ The reasons, and what is already done, are in
   breaking the prompt cache, or losing Claude's thinking.
 - **One retry after a context-overflow error,** at a lower budget.
 - **LlamaIndex chat memory,** as a thin adapter with a fake-framework test.
-- **Word forms in search.** "restarted" does not find "restart" yet.
 - **More languages in the eval**
   ([#10](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/10),
   good first issue): add a filler pool and a task variant for your language.
