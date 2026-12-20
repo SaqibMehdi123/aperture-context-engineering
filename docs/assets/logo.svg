@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 100 100" role="img" aria-labelledby="t">
+  <title id="t">Aperture logo: a camera iris closing in on one gold point</title>
+  <g stroke="#ffffff" stroke-opacity="0.55" stroke-width="0.8" stroke-linejoin="round">
+    <path fill="#80ccff" d="M50.00 35.00 L62.99 42.50 L94.71 60.81 A46.0 46.0 0 0 0 81.72 16.69 Z"/>
+    <path fill="#54aeff" d="M62.99 42.50 L62.99 57.50 L62.99 94.13 A46.0 46.0 0 0 0 94.71 60.81 Z"/>
+    <path fill="#218bff" d="M62.99 57.50 L50.00 65.00 L18.28 83.31 A46.0 46.0 0 0 0 62.99 94.13 Z"/>
+    <path fill="#0969da" d="M50.00 65.00 L37.01 57.50 L5.29 39.19 A46.0 46.0 0 0 0 18.28 83.31 Z"/>
+    <path fill="#0550ae" d="M37.01 57.50 L37.01 42.50 L37.01 5.87 A46.0 46.0 0 0 0 5.29 39.19 Z"/>
+    <path fill="#033d8b" d="M37.01 42.50 L50.00 35.00 L81.72 16.69 A46.0 46.0 0 0 0 37.01 5.87 Z"/>
+  </g>
+  <circle cx="50.0" cy="50.0" r="46.0" fill="none" stroke="#0550ae" stroke-width="2.2"/>
+  <circle cx="50.0" cy="50.0" r="5.2" fill="#d4a72c"/>
+</svg>
