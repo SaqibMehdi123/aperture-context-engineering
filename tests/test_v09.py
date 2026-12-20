@@ -386,6 +386,7 @@ def test_cache_metric_sees_in_place_elision():
     ap.ingest("task", role="user")
     big = ap.ingest("BUILD LOG\n" + "compiling module ok\n" * 120, role="tool")
     ap.prepare()
+    ap.ingest("The build passed.", role="assistant")
     for i in range(30):
         ap.ingest(f"note {i} " + FILLER * 3, role="tool")
         rep = ap.prepare()

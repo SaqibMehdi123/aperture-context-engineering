@@ -134,8 +134,8 @@ def _message_for(span) -> dict[str, Any]:
             head += "\n" + INJECTION_MARKER
         return {"role": "user", "content": f"{head}\n{span.content}"}
     # B3: provider-native payloads round-trip verbatim (ids, roles, order,
-    # and block structure preserved; oversized tool_result content was
-    # masked at ingest time, never dropped).
+    # and block structure preserved; oversized tool_result content may
+    # have been shortened by a cut, never dropped).
     raw = span.meta.get("raw_msg")
     if raw:
         try:

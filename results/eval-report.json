@@ -3492,7 +3492,7 @@
     "wire_shapes": {
       "checks": [
         {
-          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 70%, never flattened to strings)",
+          "detail": "tool_use/tool_result blocks survive curation verbatim (budget 900, savings 52%, never flattened to strings)",
           "name": "anthropic_round_trip",
           "ok": true
         },
@@ -3522,7 +3522,7 @@
           "ok": true
         },
         {
-          "detail": "malformed input returns unchanged with report.error set (AttributeError: 'str' object has no attribute 'get')",
+          "detail": "malformed input returns unchanged with report.error set (TypeError: cannot read a message of type str)",
           "name": "fail_open",
           "ok": true
         },
@@ -3542,7 +3542,7 @@
           "ok": true
         },
         {
-          "detail": "40 tool_use/tool_result pairs at budget 4000: savings 88%, over_budget=False, results cleared in place, pairing valid",
+          "detail": "40 tool_use/tool_result pairs at budget 4000: savings 84%, over_budget=False, results cleared in place, pairing valid",
           "name": "anthropic_loop_bounded",
           "ok": true
         },
@@ -3562,7 +3562,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 13x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

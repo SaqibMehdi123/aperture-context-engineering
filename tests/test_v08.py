@@ -184,20 +184,22 @@ def test_gemini_oversized_function_response_masked():
         {"role": "user", "parts": [{"functionResponse": {"name": "read", "response": {"log": long_out}}}]},
         _gemini_text("user", "Summarize it."),
     ]
-    out, rep = curate_messages(msgs, token_budget=3000)
+    assert curate_messages(msgs, token_budget=100_000)[0] == msgs  # room for it: untouched
+    out, rep = curate_messages(msgs, token_budget=1500)
     frs = [p for m in out for p in m.get("parts", []) if "functionResponse" in p]
     assert frs, "functionResponse must survive (masked, never dropped)"
     masked_log = frs[0]["functionResponse"]["response"]["log"]
-    assert "masked; full output archived" in masked_log
+    assert "full content archived" in masked_log
+    assert rep.elided and not rep.over_budget
     # the full original is archived and searchable
     from aperture_lite.adapters import from_messages
 
-    ap = Curator(token_budget=100_000)
+    ap = Curator(token_budget=1500)
     from_messages(msgs, ap)
     ap.prepare()
     hits = ap.archive.search(ap.session_id, "detail599 value599", top_k=5)
     assert any("detail599" in (h.content or "") for h in hits)
-    assert any(h.reason == "masked native tool_result (full content archived)" for h in hits)
+    assert any(h.reason == "elided (full content archived)" for h in hits)
 
 
 def test_gemini_injection_taint_marked():

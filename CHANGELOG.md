@@ -133,6 +133,26 @@
 - `validate_messages` checks that Responses calls and outputs are paired.
 - Objects from the Gemini SDK are still not supported; pass dicts.
 
+### Fixed: native tool results are kept whole while there is room
+
+- **Anthropic, Responses and Gemini tool results over 400 tokens were cut to
+  about 250 on arrival**, whatever the budget, and the report did not show it.
+  With a 24,000-token budget the model saw 6% of a 4,000-token result; in the
+  Chat Completions shape it saw all of it. All shapes now follow the same
+  rules: nothing is cut until a compaction is due.
+- The newest native result could be cleared before the model had read it, on
+  nearly every call with Bedrock at small budgets. It now stays, and is only
+  shortened if it cannot fit.
+- A result the model has not read yet is no longer shortened when removing
+  older content already made enough room (all shapes).
+- The note that lists earlier calls now also covers native shapes, so the
+  agent does not repeat them.
+- `keep_native_pairs` gives way when the budget would otherwise be exceeded.
+- **Behaviour change:** sessions in these shapes send more tokens than before,
+  still within `token_budget`, because they no longer lose content early.
+  `scripts/run_eval.py` still scores 1.00 on all 17 families with the same
+  token counts; the Anthropic 40-call check saves 84% (was 88%).
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five
