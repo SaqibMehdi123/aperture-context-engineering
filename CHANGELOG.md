@@ -29,6 +29,21 @@
 - `scripts/run_eval.py`, the workflow references and the `live_bench` dry run
   give the same results as before.
 
+### Short user messages are kept
+
+- Rule detection misses loosely worded rules in every language. Short user
+  turns (up to 60 tokens) now stay in a note after they leave the window,
+  whatever their wording, within 10% of the budget (`user_turn_share`, 0 turns
+  it off). Questions, one-word replies and turns repeated with other numbers
+  are not kept. All 64 phrasings in the `UNSEEN` list survive a long session
+  at 2,000 and 8,000 tokens; 23 did before.
+- The note does not count as evidence when the curator decides whether to
+  restore something from the archive.
+- **Measured:** `scripts/run_eval.py` still scores 1.00 on all 11 families
+  with no `FAIL` rows. Aperture's input tokens rise 1.6% in total, and savings
+  per family are now 34-72% (was 32-72%). `results/` is regenerated. Not
+  measured on real models yet.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

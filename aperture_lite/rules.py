@@ -364,6 +364,10 @@ _QUESTION_RE = re.compile("[?\u061f\uff1f][\"'\u00bb\u201d)]*\\s*$")
 _MAX_SENTENCE = 400  # characters; longer "sentences" are split, never skipped
 
 
+def ends_with_question(text: str) -> bool:
+    return bool(_QUESTION_RE.search(text))
+
+
 def _sentences(text: str) -> list[str]:
     """Sentences of the user's own prose: fenced code and `>` quotes are skipped."""
     out: list[str] = []

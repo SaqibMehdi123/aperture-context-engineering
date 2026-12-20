@@ -104,8 +104,15 @@ Notes:
   fine now") is kept as well, after the rule it changes.
 - `report.rules` lists the rules the curated messages still carry;
   `report.rules_omitted` lists those found but over `rule_share`.
-- Detection is pattern matching and misses loose phrasings. For rules that
-  must hold, use the system prompt, `protect_substrings` (USER turns only),
+- Detection is pattern matching and misses loose phrasings ("skip the vendor
+  directory"). So every other short USER turn (up to 60 tokens) also stays
+  when it leaves the window, in a note that starts with `[earlier user
+  messages: instructions in them may still apply; do not redo requests that
+  were already answered]`. The notes share at most `user_turn_share` (10%) of
+  the budget, oldest turns leaving first. Questions, one-word replies and
+  turns repeated with other numbers ("read batch 3", "read batch 4") are not
+  kept. These turns are not in `report.rules`.
+- For rules that must hold, use the system prompt, `protect_substrings` (USER turns only),
   or your own `constraint_detector`:
 
   ```python

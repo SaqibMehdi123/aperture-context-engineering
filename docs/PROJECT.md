@@ -96,7 +96,7 @@ cheapest with the full history, and the docs say so.
 
 ### What the evidence supports
 
-- **Deterministic eval:** 1.00 success on all 11 families at 32-72% token
+- **Deterministic eval:** 1.00 success on all 11 families at 34-72% token
   savings, where naive truncation scores 0.00. The models are stubs, so this
   proves the mechanism, not real-model quality.
 - **Real models:** on Gemini 3.5 Flash-Lite, one 45-batch session used 89%
@@ -148,7 +148,7 @@ one:
 
 | # | Condition | Today |
 |---|---|---|
-| 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules: yes. Loose phrasings are often missed |
+| 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
 | 2 | The budget covers everything sent, including tool definitions | messages and system text only |
 | 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | exact words only |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first three |
@@ -173,18 +173,18 @@ plainly stated rules. The appendix reproduces 4-6 and shows 1-3 fixed.
 | 1 | ~~Automatic rule detection is English-only~~ **Fixed** | detection covers the seven eval languages and German | - |
 | 2 | ~~Rules inside long messages are lost~~ **Fixed** | the rule sentences stay when the long message leaves | - |
 | 3 | ~~Changed rules go stale~~ **Fixed** | the old rule and the change are both kept, in order | - |
-| 1b | **Loosely phrased rules are missed**, in every language | "Skip the vendor directory" is not recognised as a rule. Detection finds 219 of 224 plainly stated rules, but 23 of 64 everyday phrasings it was not tuned on (`python tests/rule_phrases.py`) | check `report.rules`; use the system prompt, `constraints()`, or a `constraint_detector` |
+| 1b | **Loosely phrased rules are not recognised**, in every language. **Fixed for short messages** | detection finds 23 of 64 everyday phrasings it was not tuned on (`python tests/rule_phrases.py`). Short user messages are now kept whatever they say, so all 64 survive. A loose rule inside a message over 60 tokens is still lost | use the system prompt, `constraints()`, or a `constraint_detector` |
 | 4 | **Tool definitions are not counted** | 20 tools of about 3,800 estimated tokens passed a 900-token budget with `over_budget=False` | subtract them from the budget by hand |
-| 5 | **Text is not normalized** | a question whose key words use Arabic letter forms misses a fact written with Persian ones (it still works if enough other words match). Persian digits asked for in Latin digits are missed too | none |
+| 5 | **Text is not normalized** | once a fact has left the window, a question whose key words use Arabic letter forms misses it when it was written with Persian ones (it still works if enough other words match). Persian digits asked for in Latin digits are missed too | none |
 | 6 | **The multilingual eval does not test language search** | every language family still passes with an ASCII-only tokenizer, because the numbered question alone triggers recall. Unit tests do cover word search in four languages | none |
 | 7 | **Paraphrases are not recalled** (known, #9) | "Who signed off on giving the money back?" does not find "approved the refund" | give the model `archive_search` |
 | 8 | **Wrappers do not add `archive_search`** | one-line users get automatic recall only | call `bind_tools` and handle the tool |
 | 9 | **The archive has no expiry, deletion or external storage** | it holds the full transcript in memory | manage the checkpoint yourself |
 
-Gap 1b matters most now, because it touches the project's main promise. More
-patterns will not close it. One option that does not depend on language or
-wording is to keep short user turns by default, within a share of the budget,
-since user text is a small part of most agent sessions.
+What remains of gap 1b touches the project's main promise, but more patterns
+will not close it. It is also untested whether real models follow the kept
+messages without redoing old requests; issue #4 (live results) should cover
+that.
 
 The README's comparison table also needs a refresh. Recoverable offloading
 and pinning are no longer unique, as the next table shows.
@@ -225,7 +225,7 @@ then get smarter.
 | **Done.** Multilingual rule detection: pattern sets per language, plus a `constraint_detector=` hook for users who want a model to do it | New (gap 1) | rules survive in all 7 eval languages, with false-positive tests |
 | **Done.** Store the rule sentence on its own, not the whole message | New (gap 2); [3] reports over 90% retention with a similar idea | a rule at the end of a long message survives |
 | **Done.** Rule changes: when a newer user turn touches a pinned rule, keep both in order. Never let tool output do this | New (gap 3) | the model sees the old rule and the change |
-| Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; savings on the eval stay within a stated margin |
+| **Done.** Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; input tokens on the eval rose 1.6% |
 | Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
 | Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
 | Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |
@@ -377,7 +377,7 @@ def survives(setup, needle, question="continue please", budget=8000, **options):
 print("English rule", survives(["Never restart prod-db."], "Never restart"))        # True
 print("Spanish rule", survives(["Nunca reinicies prod-db."], "Nunca reinicies"))    # True (False in 0.13.1)
 print("Persian rule", survives(["هرگز prod-db را راه‌اندازی مجدد نکن."], "هرگز"))      # True (False in 0.13.1)
-print("Loose phrasing", survives(["Skip the vendor directory."], "vendor"))          # False (gap 1b)
+print("Loose phrasing", survives(["Skip the vendor directory."], "vendor"))          # True (False in 0.13.1)
 
 # Gap 2: a rule at the end of a long turn
 background = "The cluster has many services and dashboards to look at. " * 60
@@ -401,12 +401,13 @@ client = wrap_openai(FakeClient, token_budget=900)
 client.chat.completions.create(model="x", messages=[{"role": "user", "content": "hi"}], tools=tools)
 print("Tool tokens", estimate_tokens(str(tools)), "over_budget", client.aperture.last_report.over_budget)  # 3838 False
 
-# Gap 5: letter forms and digits
+# Gap 5: letter forms and digits. Short user messages now stay anyway, so
+# that is turned off here to test the archive search itself
 key = "کلید یدکی مرکزی داخل گاوصندوق است"
-print("Same letters", survives([key], key, question="کلید یدکی مرکزی کجاست؟"))      # True
-print("Arabic letters", survives([key], key, question="كليد يدكي مركزي كجاست؟"))    # False
+print("Same letters", survives([key], key, question="کلید یدکی مرکزی کجاست؟", user_turn_share=0))      # True
+print("Arabic letters", survives([key], key, question="كليد يدكي مركزي كجاست؟", user_turn_share=0))    # False
 order = "سفارش ۴۵۱۲۸۷ به تهران ارسال شد"
-print("Persian digits", survives([order], order, question="What happened with 451287?"))  # False
+print("Persian digits", survives([order], order, question="What happened with 451287?", user_turn_share=0))  # False
 
 # Gap 6: the language families pass without any language-aware search
 import re

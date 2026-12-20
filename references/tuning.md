@@ -29,6 +29,7 @@ Every knob below is a `Curator` argument. `MessageCurator` and
 | `sniff` | False (Curator) / on (adapters) | keep rules stated in USER turns (never tool/assistant text), and later changes to them |
 | `sniff_cap` | 400 | a turn up to this many tokens is pinned whole; a longer one leaves only its rule sentences behind |
 | `rule_share` | 0.2 | most of the budget those kept sentences may use, together; the rest go to `report.rules_omitted` |
+| `user_turn_share` | 0.1 | most of the budget that other short USER turns (up to 60 tokens) may use after they leave the window, so loosely worded rules survive; 0 turns it off |
 | `constraint_detector` | None | `fn(user_text) -> list[str]` that replaces the built-in rule detection ([integration.md](integration.md)) |
 | `taint_all_tool_output` | False | delimit EVERY tool output as untrusted data (spotlighting); recommended for any agent that reads external content |
 | `auto_readmit` | True | search the archive and re-admit evidence before answering |

@@ -32,6 +32,9 @@ def session(*setup, batches=40):
 
 
 def curate(msgs, budget=4000, **kw):
+    # short user turns are kept whatever they say (tests/test_user_turns.py);
+    # off here, so these tests fail when a rule is not recognised
+    kw.setdefault("user_turn_share", 0)
     return curate_messages(msgs, token_budget=budget, fail_open=False, **kw)
 
 
@@ -204,7 +207,7 @@ def test_failing_detector_falls_back_and_is_logged():
 # -- state -------------------------------------------------------------------------
 def test_incremental_replay_and_checkpoint_agree():
     msgs = session(BULK + RULE, CHANGE)
-    mc = MessageCurator(token_budget=4000, fail_open=False)
+    mc = MessageCurator(token_budget=4000, fail_open=False, user_turn_share=0)
     for n in range(1, len(msgs) + 1):
         out, rep = mc.curate(msgs[:n])
     once, _ = curate(msgs)

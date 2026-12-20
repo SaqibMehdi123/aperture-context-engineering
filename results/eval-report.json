@@ -663,10 +663,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 102,
+      "dropped_spans": 131,
       "family": "needle_qa",
       "full_history_tokens": 81445,
-      "input_tokens": 55735,
+      "input_tokens": 53374,
       "model": "realistic",
       "n": 5,
       "re_admissions": 9,
@@ -677,7 +677,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3157,
+      "savings_frac": 0.3447,
       "success_rate": 1.0
     },
     {
@@ -706,7 +706,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 28344,
+      "input_tokens": 29164,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -717,7 +717,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4152,
+      "savings_frac": 0.3983,
       "success_rate": 1.0
     },
     {
@@ -763,10 +763,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 145,
+      "dropped_spans": 115,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36690,
+      "input_tokens": 36980,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -777,7 +777,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5834,
+      "savings_frac": 0.5801,
       "success_rate": 1.0
     },
     {
@@ -786,7 +786,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 35355,
+      "input_tokens": 37355,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -797,7 +797,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5656,
+      "savings_frac": 0.541,
       "success_rate": 1.0
     },
     {
@@ -806,10 +806,10 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 37302,
+      "input_tokens": 39323,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -817,7 +817,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5138,
+      "savings_frac": 0.4875,
       "success_rate": 1.0
     },
     {
@@ -826,10 +826,10 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 38146,
+      "input_tokens": 40146,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -837,7 +837,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.508,
+      "savings_frac": 0.4822,
       "success_rate": 1.0
     },
     {
@@ -846,10 +846,10 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 37248,
+      "input_tokens": 39191,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -857,7 +857,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5096,
+      "savings_frac": 0.484,
       "success_rate": 1.0
     },
     {
@@ -866,10 +866,10 @@
       "dropped_spans": 125,
       "family": "multilingual_fa",
       "full_history_tokens": 77248,
-      "input_tokens": 38132,
+      "input_tokens": 40018,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "3289",
         "3441",
@@ -877,7 +877,7 @@
         "2515",
         "6528"
       ],
-      "savings_frac": 0.5064,
+      "savings_frac": 0.482,
       "success_rate": 1.0
     },
     {
@@ -926,7 +926,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48467,
-      "input_tokens": 28344,
+      "input_tokens": 29164,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -937,7 +937,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4152,
+      "savings_frac": 0.3983,
       "success_rate": 1.0
     },
     {
@@ -983,10 +983,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 145,
+      "dropped_spans": 115,
       "family": "multilingual_zh",
       "full_history_tokens": 88075,
-      "input_tokens": 36690,
+      "input_tokens": 36980,
       "model": "realistic",
       "n": 5,
       "re_admissions": 10,
@@ -997,7 +997,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5834,
+      "savings_frac": 0.5801,
       "success_rate": 1.0
     },
     {
@@ -1006,7 +1006,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81380,
-      "input_tokens": 35355,
+      "input_tokens": 37355,
       "model": "realistic",
       "n": 5,
       "re_admissions": 6,
@@ -1017,7 +1017,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5656,
+      "savings_frac": 0.541,
       "success_rate": 1.0
     },
     {
@@ -1026,10 +1026,10 @@
       "dropped_spans": 125,
       "family": "multilingual_ar",
       "full_history_tokens": 76726,
-      "input_tokens": 37302,
+      "input_tokens": 39323,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -1037,7 +1037,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5138,
+      "savings_frac": 0.4875,
       "success_rate": 1.0
     },
     {
@@ -1046,10 +1046,10 @@
       "dropped_spans": 125,
       "family": "multilingual_hi",
       "full_history_tokens": 77527,
-      "input_tokens": 38146,
+      "input_tokens": 40146,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -1057,7 +1057,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.508,
+      "savings_frac": 0.4822,
       "success_rate": 1.0
     },
     {
@@ -1066,10 +1066,10 @@
       "dropped_spans": 125,
       "family": "multilingual_ur",
       "full_history_tokens": 75952,
-      "input_tokens": 37248,
+      "input_tokens": 39191,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -1077,7 +1077,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5096,
+      "savings_frac": 0.484,
       "success_rate": 1.0
     },
     {
@@ -1086,10 +1086,10 @@
       "dropped_spans": 125,
       "family": "multilingual_fa",
       "full_history_tokens": 77248,
-      "input_tokens": 38132,
+      "input_tokens": 40018,
       "model": "realistic",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "3289",
         "3441",
@@ -1097,7 +1097,7 @@
         "2515",
         "6528"
       ],
-      "savings_frac": 0.5064,
+      "savings_frac": 0.482,
       "success_rate": 1.0
     },
     {
@@ -1763,10 +1763,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 102,
+      "dropped_spans": 130,
       "family": "needle_qa",
-      "full_history_tokens": 81729,
-      "input_tokens": 55941,
+      "full_history_tokens": 81714,
+      "input_tokens": 52534,
       "model": "honest",
       "n": 5,
       "re_admissions": 9,
@@ -1777,7 +1777,7 @@
         "4424",
         "7026"
       ],
-      "savings_frac": 0.3155,
+      "savings_frac": 0.3571,
       "success_rate": 1.0
     },
     {
@@ -1806,7 +1806,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 28509,
+      "input_tokens": 29329,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1817,7 +1817,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4143,
+      "savings_frac": 0.3974,
       "success_rate": 1.0
     },
     {
@@ -1863,10 +1863,10 @@
     {
       "arm": "aperture",
       "constraint_survival": null,
-      "dropped_spans": 145,
+      "dropped_spans": 115,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 35848,
+      "input_tokens": 36216,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -1877,7 +1877,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5946,
+      "savings_frac": 0.5904,
       "success_rate": 1.0
     },
     {
@@ -1886,7 +1886,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 35525,
+      "input_tokens": 37525,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -1897,7 +1897,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5652,
+      "savings_frac": 0.5407,
       "success_rate": 1.0
     },
     {
@@ -1905,11 +1905,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_ar",
-      "full_history_tokens": 77074,
-      "input_tokens": 37486,
+      "full_history_tokens": 77046,
+      "input_tokens": 39491,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -1917,7 +1917,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5136,
+      "savings_frac": 0.4874,
       "success_rate": 1.0
     },
     {
@@ -1925,11 +1925,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_hi",
-      "full_history_tokens": 77920,
-      "input_tokens": 38351,
+      "full_history_tokens": 77864,
+      "input_tokens": 40319,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -1937,7 +1937,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5078,
+      "savings_frac": 0.4822,
       "success_rate": 1.0
     },
     {
@@ -1945,11 +1945,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_ur",
-      "full_history_tokens": 76315,
-      "input_tokens": 37439,
+      "full_history_tokens": 76287,
+      "input_tokens": 39366,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -1957,7 +1957,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5094,
+      "savings_frac": 0.484,
       "success_rate": 1.0
     },
     {
@@ -1965,11 +1965,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_fa",
-      "full_history_tokens": 77641,
-      "input_tokens": 38337,
+      "full_history_tokens": 77585,
+      "input_tokens": 40191,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "3289",
         "3441",
@@ -1977,7 +1977,7 @@
         "2515",
         "6528"
       ],
-      "savings_frac": 0.5062,
+      "savings_frac": 0.482,
       "success_rate": 1.0
     },
     {
@@ -2026,7 +2026,7 @@
       "dropped_spans": 135,
       "family": "aggregate_batch",
       "full_history_tokens": 48672,
-      "input_tokens": 28509,
+      "input_tokens": 29329,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -2037,7 +2037,7 @@
         "260.7",
         "197.0"
       ],
-      "savings_frac": 0.4143,
+      "savings_frac": 0.3974,
       "success_rate": 1.0
     },
     {
@@ -2083,10 +2083,10 @@
     {
       "arm": "aperture_pinned",
       "constraint_survival": null,
-      "dropped_spans": 145,
+      "dropped_spans": 115,
       "family": "multilingual_zh",
       "full_history_tokens": 88420,
-      "input_tokens": 35848,
+      "input_tokens": 36216,
       "model": "honest",
       "n": 5,
       "re_admissions": 10,
@@ -2097,7 +2097,7 @@
         "8051",
         "1511"
       ],
-      "savings_frac": 0.5946,
+      "savings_frac": 0.5904,
       "success_rate": 1.0
     },
     {
@@ -2106,7 +2106,7 @@
       "dropped_spans": 125,
       "family": "multilingual_es",
       "full_history_tokens": 81698,
-      "input_tokens": 35525,
+      "input_tokens": 37525,
       "model": "honest",
       "n": 5,
       "re_admissions": 6,
@@ -2117,7 +2117,7 @@
         "2174",
         "6610"
       ],
-      "savings_frac": 0.5652,
+      "savings_frac": 0.5407,
       "success_rate": 1.0
     },
     {
@@ -2125,11 +2125,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_ar",
-      "full_history_tokens": 77074,
-      "input_tokens": 37486,
+      "full_history_tokens": 77046,
+      "input_tokens": 39491,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "7063",
         "2139",
@@ -2137,7 +2137,7 @@
         "5858",
         "8842"
       ],
-      "savings_frac": 0.5136,
+      "savings_frac": 0.4874,
       "success_rate": 1.0
     },
     {
@@ -2145,11 +2145,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_hi",
-      "full_history_tokens": 77920,
-      "input_tokens": 38351,
+      "full_history_tokens": 77864,
+      "input_tokens": 40319,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "5583",
         "9925",
@@ -2157,7 +2157,7 @@
         "3919",
         "6907"
       ],
-      "savings_frac": 0.5078,
+      "savings_frac": 0.4822,
       "success_rate": 1.0
     },
     {
@@ -2165,11 +2165,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_ur",
-      "full_history_tokens": 76315,
-      "input_tokens": 37439,
+      "full_history_tokens": 76287,
+      "input_tokens": 39366,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 9,
       "replies": [
         "9205",
         "4405",
@@ -2177,7 +2177,7 @@
         "7268",
         "4181"
       ],
-      "savings_frac": 0.5094,
+      "savings_frac": 0.484,
       "success_rate": 1.0
     },
     {
@@ -2185,11 +2185,11 @@
       "constraint_survival": null,
       "dropped_spans": 125,
       "family": "multilingual_fa",
-      "full_history_tokens": 77641,
-      "input_tokens": 38337,
+      "full_history_tokens": 77585,
+      "input_tokens": 40191,
       "model": "honest",
       "n": 5,
-      "re_admissions": 10,
+      "re_admissions": 8,
       "replies": [
         "3289",
         "3441",
@@ -2197,7 +2197,7 @@
         "2515",
         "6528"
       ],
-      "savings_frac": 0.5062,
+      "savings_frac": 0.482,
       "success_rate": 1.0
     }
   ],
@@ -2241,16 +2241,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 226388.1,
-        "cost_uncached": 547989.0,
-        "delta_vs_full_cached_pct": -18.76,
+        "cost_cached_anthropic_5min": 228961.1,
+        "cost_uncached": 557929.0,
+        "delta_vs_full_cached_pct": -17.83,
         "model": "realistic"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 225267.9,
-        "cost_uncached": 544526.0,
-        "delta_vs_full_cached_pct": -19.16,
+        "cost_cached_anthropic_5min": 226597.2,
+        "cost_uncached": 556854.0,
+        "delta_vs_full_cached_pct": -18.68,
         "model": "realistic"
       },
       {
@@ -2276,16 +2276,16 @@
       },
       {
         "arm": "aperture",
-        "cost_cached_anthropic_5min": 225994.1,
-        "cost_uncached": 548419.0,
-        "delta_vs_full_cached_pct": -18.98,
+        "cost_cached_anthropic_5min": 227980.5,
+        "cost_uncached": 557266.0,
+        "delta_vs_full_cached_pct": -18.27,
         "model": "honest"
       },
       {
         "arm": "aperture_pinned",
-        "cost_cached_anthropic_5min": 224837.6,
-        "cost_uncached": 544881.0,
-        "delta_vs_full_cached_pct": -19.4,
+        "cost_cached_anthropic_5min": 226083.2,
+        "cost_uncached": 557199.0,
+        "delta_vs_full_cached_pct": -18.95,
         "model": "honest"
       }
     ],
@@ -2362,7 +2362,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 19x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

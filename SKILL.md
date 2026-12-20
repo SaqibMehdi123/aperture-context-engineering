@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 297 tests
+python -m pytest tests/ -q            # 329 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -108,8 +108,9 @@ What it guarantees: the system prompt and the first user turn (the task)
 are pinned, and rules it recognises in USER turns stay in the window with
 their role unchanged, together with later changes to them (tool and
 assistant text is never promoted). `report.rules` lists the rules still in
-the window: check it, because detection misses loose phrasings, and put
-rules that must hold in the system prompt. Also guaranteed: dropped/elided content goes to a
+the window. Detection misses loose phrasings, so other short USER turns
+stay in a note of up to `user_turn_share` (10%) of the budget; put rules
+that must hold in the system prompt. Also guaranteed: dropped/elided content goes to a
 searchable archive; tool-call pairs leave together, and provider-native
 tool results (Anthropic `tool_result`, Responses `function_call_output`,
 Gemini `functionResponse`, Bedrock `toolResult`) are *cleared in place*
@@ -268,5 +269,5 @@ outside the model. Details and recommended layering:
 
 Measured on the bundled deterministic suite (11 task families, 7 languages,
 stub models - a floor under the mechanisms, not a field claim): 1.00 task
-success at 32-72% token savings where naive truncation scores 0.00. Audit
+success at 34-72% token savings where naive truncation scores 0.00. Audit
 the user's own transcript before trusting any number.

@@ -386,7 +386,8 @@ def test_curate_messages_re_admits_evidence():
     )
     # dedupe off: the numbered fillers stay distinct, so the token cap (not
     # duplicate collapse) must shed the fact - exercising re-admission
-    out, rep = curate_messages(msgs, token_budget=400, dedupe_at=1.1)
+    # (user_turn_share=0: by default this short turn would not leave at all)
+    out, rep = curate_messages(msgs, token_budget=400, dedupe_at=1.1, user_turn_share=0)
     assert rep.re_admitted, "one-shot mode must also recover referenced evidence"
     assert any("7777" in m["content"] for m in out)
 
