@@ -3562,7 +3562,7 @@
           "ok": true
         },
         {
-          "detail": "MessageCurator output identical to curate_messages; 10x faster over a growing 300-message session",
+          "detail": "MessageCurator output identical to curate_messages; 12x faster over a growing 300-message session",
           "name": "incremental_exact",
           "ok": true
         },

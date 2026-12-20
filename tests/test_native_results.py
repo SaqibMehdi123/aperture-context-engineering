@@ -42,7 +42,9 @@ shapes = pytest.mark.parametrize("shape", SHAPES, ids=lambda s: s.__name__)
 
 
 def user(shape, text):
-    return {"role": "user", "parts": [{"text": text}]} if shape is gemini else {"role": "user", "content": text}
+    if shape is gemini:
+        return {"role": "user", "parts": [{"text": text}]}
+    return {"role": "user", "content": [{"text": text}] if shape is bedrock else text}
 
 
 def rows(i, n):

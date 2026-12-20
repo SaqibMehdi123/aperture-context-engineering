@@ -121,7 +121,10 @@ def test_kept_rule_has_the_provider_shape_of_its_turn(shape):
     out, _ = curate(msgs)
     (kept,) = [m for m in out if RULE in text_of([m])]
     block = {**turn[key][0], "text": f"{RULE_EXCERPT_HEAD}\n{RULE}"}
-    assert kept == {"role": "user", key: [block]}
+    if shape == "bedrock":  # joined with the user turns next to it
+        assert block in kept["content"] and all(list(b) == ["text"] for b in kept["content"])
+    else:
+        assert kept == {"role": "user", key: [block]}
     assert validate_messages(out)["ok"]
 
 

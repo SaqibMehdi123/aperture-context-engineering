@@ -380,7 +380,9 @@ All three round-trip in their own shape:
   outputs leave together. Compaction items, item references, approvals, loaded
   tools and unknown types always stay.
 - **Bedrock Converse**: `toolUse` blocks stay; `toolResult` blocks are
-  cleared in place (same `toolUseId`, `status` kept).
+  cleared in place (same `toolUseId`, `status` kept). Neighbouring turns of
+  one role are joined, because Converse requires user and assistant turns to
+  alternate. Use `split_system()` for its separate `system` field.
 
 **Gemini 3 through the OpenAI-compatible endpoint**
 (`https://generativelanguage.googleapis.com/v1beta/openai/`): each tool call

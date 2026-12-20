@@ -780,7 +780,7 @@ class MessageCurator:
     def _reset(self) -> None:
         self.ap = Curator(**self._cfg)
         self._digests: list[str] = []
-        self._gemini = False
+        self._dialect: str | None = None
         self._last = None
 
     @property
@@ -808,6 +808,8 @@ class MessageCurator:
             return (list(messages) if isinstance(messages, list) else messages), rep
 
     def _curate(self, messages, tools=None):
+        from aperture_lite.emit import has_orphan_tool_message, is_bedrock, spans_to_messages
+
         if not messages:
             return [], CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
         digests = [_msg_digest(m) for m in messages]
@@ -835,8 +837,8 @@ class MessageCurator:
             report.rules_omitted.extend(self._last.rules_omitted)
 
         for m, d in zip(messages[n:], digests[n:]):
-            if isinstance(m, dict) and _is_gemini_message(m):
-                self._gemini = True
+            if self._dialect is None and isinstance(m, dict):
+                self._dialect = "gemini" if _is_gemini_message(m) else "bedrock" if is_bedrock(m) else None
             _ingest_message(ap, m, self._protect)
             prepare()
             self._digests.append(d)
@@ -858,13 +860,11 @@ class MessageCurator:
         report.cache_hit_frac = ap.savings()["cache_hit_frac"]
         report.cost_estimate = ap.cost_estimate()
 
-        from aperture_lite.emit import has_orphan_tool_message, spans_to_messages
-
         out = spans_to_messages(
             ap.window.spans,
             merge_system=self.merge_system,
             api_safe=True,
-            dialect="gemini" if self._gemini else None,
+            dialect=self._dialect,
         )
         if has_orphan_tool_message(out):  # invariant; keep the guarantee loud (not an assert: -O strips those)
             raise RuntimeError("curated output broke tool-call pairing")

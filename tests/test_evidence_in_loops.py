@@ -5,7 +5,7 @@ import json
 import pytest
 
 from aperture_lite import Curator, MessageCurator, curate_messages, validate_messages
-from test_native_results import SHAPES, anthropic, chat, shapes, user
+from test_native_results import SHAPES, anthropic, bedrock, chat, shapes, user
 
 FACT = "Vault KX-7741 belongs to Maria Lopez."
 ASK = "Who owns vault KX-7741? Read the new batches first, then tell me."
@@ -117,7 +117,10 @@ def test_the_current_request_stays(shape, request_text):
     msgs = [user(shape, "You help with reports."), *shape(999, "ok"), user(shape, request_text)]
     mc = MessageCurator(token_budget=3000)
     for out, report in loop(shape, mc, msgs, 40):
-        assert user(shape, request_text) in out
+        if shape is bedrock:  # joined with a neighbouring user turn
+            assert {"text": request_text} in [b for m in out for b in m["content"]]
+        else:
+            assert user(shape, request_text) in out
         assert not report.over_budget
 
 
