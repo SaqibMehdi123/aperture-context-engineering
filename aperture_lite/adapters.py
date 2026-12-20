@@ -703,6 +703,10 @@ class MessageCurator:
             auto_readmit=auto_readmit,
             **curator_kwargs,
         )
+        archive = curator_kwargs.get("archive")
+        if getattr(archive, "persistent", False) and "session_id" not in curator_kwargs:
+            raise ValueError("pass session_id= with a persistent archive, one per conversation: "
+                             "conversations that share an id find each other's content")
         self._cfg.setdefault("session_id", "curate_messages")
         self.merge_system = merge_system
         self.fail_open = fail_open
@@ -744,6 +748,8 @@ class MessageCurator:
         n = len(self._digests)
         if n == 0 or n > len(digests) or digests[:n] != self._digests:
             if n:
+                # another history: what the old one archived is not evidence here
+                self.ap.archive.delete(self.ap.session_id)
                 self._reset()
             self.replays += 1
             n = 0

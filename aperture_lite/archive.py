@@ -24,12 +24,14 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sqlite3
+import threading
 import unicodedata
 from array import array
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta, timezone
 from operator import mul
-from typing import Any, Callable, NamedTuple, Protocol, Sequence
+from typing import Any, Callable, Iterable, NamedTuple, Protocol, Sequence
 
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
 _CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]")
@@ -138,6 +140,15 @@ _ARABIC_ON_RE = re.compile(r"\b\u0639\u0644\u0649\b")
 
 
 _SPAN_ID_RE = re.compile(r"s(\d{5,})")
+
+
+def _is_part_of(part_id: str, span_id: str) -> bool:
+    """Is `part_id` (raw-7-0, gpart-7-1, ...) a masked original of span s00007?"""
+    m = _SPAN_ID_RE.fullmatch(span_id)
+    if not m:
+        return False
+    n = int(m.group(1))
+    return part_id == f"raw-{n}" or part_id.startswith((f"raw-{n}-", f"gpart-{n}-", f"gfr-{n}-"))
 
 
 def _part_order(part_id: str) -> list[Any]:
@@ -312,6 +323,10 @@ class EmbeddingRetriever:
                 start = m.end()
         return [p for p in out if p]
 
+    @staticmethod
+    def _digest(passage: str) -> str:
+        return hashlib.sha256(passage.encode("utf-8", "replace")).hexdigest()
+
     def _embed(self, texts: list[str]) -> list[array]:
         out: list[array] = []
         for i in range(0, len(texts), self.batch_size):
@@ -325,7 +340,7 @@ class EmbeddingRetriever:
         return out
 
     def search(self, query: str, rows: Sequence[ArchivedSpan], k: int) -> list[Match]:
-        passages = [(row, p, hashlib.sha256(p.encode("utf-8", "replace")).hexdigest())
+        passages = [(row, p, self._digest(p))
                     for row in rows for p in self._passages(row.content)]
         if not passages:
             return []
@@ -339,35 +354,137 @@ class EmbeddingRetriever:
                 best[row.content] = Match(score, row, p)
         return sorted(best.values(), key=lambda m: (-m.score, m.row.span_id))[:k]
 
+    def forget(self, texts: Iterable[str]) -> None:
+        """Drop the vectors of deleted rows (the archive calls this)."""
+        for text in texts:
+            for p in self._passages(text):
+                self._vectors.pop(self._digest(p), None)
+
 
 class SpanArchive:
-    """Append-only archive with lexical search (the context plane's store).
+    """The drop archive, in memory, with keyword search.
 
     Search uses an incrementally maintained inverted index (token ->
     posting list) plus per-session document frequencies, so a search costs
     work proportional to the query's postings, not to a full re-tokenizing
     scan of every archived span. Same scoring formula as before: sum over
-    shared tokens of idf(token) = ln(1 + n/df)."""
+    shared tokens of idf(token) = ln(1 + n/df).
 
-    def __init__(self, retriever: Retriever | None = None) -> None:
+    - `redact(text) -> text` runs on everything before it is archived. It does
+      not touch the window or the messages you send. If it raises, the text is
+      not archived and the call fails (or fails open, see `MessageCurator`).
+    - `max_age` (seconds) drops rows that were archived longer ago.
+    - `delete()` removes a session or one span.
+
+    `SQLiteArchive` is the same archive in a file."""
+
+    persistent = False  # True: rows live outside the process, so checkpoints leave them out
+
+    def __init__(
+        self,
+        retriever: Retriever | None = None,
+        *,
+        redact: Callable[[str], str] | None = None,
+        max_age: float | None = None,
+    ) -> None:
         self.retriever = retriever
         self.retriever_error = ""  # why the last retriever call failed
+        self.redact = redact
+        self.max_age = max_age
         self._spans: dict[str, list[ArchivedSpan]] = {}
-        self._keys: set[tuple[str, str, str]] = set()  # (session, span_id, reason)
+        self._by_key: dict[tuple[str, str, str], ArchivedSpan] = {}  # (session, span_id, reason)
         self._df: dict[str, dict[str, int]] = {}        # session -> token -> doc freq
         self._postings: dict[str, dict[str, list[int]]] = {}  # session -> token -> row idx
 
+    # -- storage: what SQLiteArchive replaces --------------------------------
     def __len__(self) -> int:
-        return sum(len(v) for v in self._spans.values())
+        self.expire()
+        return len(self._by_key)
 
     def rows(self, session_id: str) -> list[ArchivedSpan]:
         """All archived rows for a session, oldest first."""
+        self.expire()
         return list(self._spans.get(session_id, []))
 
+    def sessions(self) -> list[str]:
+        self.expire()
+        return sorted(self._spans)
+
+    def _find(self, key: tuple[str, str, str]) -> ArchivedSpan | None:
+        return self._by_key.get(key)
+
+    def _append(self, rec: ArchivedSpan) -> None:
+        self._by_key[(rec.session_id, rec.span_id, rec.reason)] = rec
+        rows = self._spans.setdefault(rec.session_id, [])
+        idx = len(rows)
+        rows.append(rec)
+        df = self._df.setdefault(rec.session_id, {})
+        postings = self._postings.setdefault(rec.session_id, {})
+        for t in rec.tokens:
+            df[t] = df.get(t, 0) + 1
+            postings.setdefault(t, []).append(idx)
+
+    def _remove(self, session_id: str, gone: list[ArchivedSpan]) -> None:
+        keys = {(r.session_id, r.span_id, r.reason) for r in gone}
+        kept = [r for r in self._spans.get(session_id, []) if (r.session_id, r.span_id, r.reason) not in keys]
+        for index in (self._spans, self._df, self._postings):
+            index.pop(session_id, None)
+        for key in keys:
+            self._by_key.pop(key, None)
+        for r in kept:
+            self._append(r)
+
+    def _older_than(self, cutoff: str) -> list[ArchivedSpan]:
+        # rows are in archiving order, so a young first row means none is old
+        return [r for rows in self._spans.values() if rows[0].archived_at < cutoff
+                for r in rows if r.archived_at < cutoff]
+
+    def _postings_for(self, session_id: str, tokens: set[str]) -> tuple[int, dict[str, list[int]]]:
+        """(rows in the session, token -> row numbers)"""
+        postings = self._postings.get(session_id, {})
+        return len(self._spans.get(session_id, [])), {t: postings[t] for t in tokens if t in postings}
+
+    def _numbered(self, session_id: str, numbers: list[int]) -> Sequence[ArchivedSpan | None]:
+        """The rows behind `_postings_for` numbers; None for one that is gone."""
+        rows = self._spans.get(session_id, [])
+        return [rows[i] for i in numbers]
+
+    # -- deleting -------------------------------------------------------------
+    def delete(self, session_id: str, span_id: str | None = None) -> int:
+        """Remove one span with all its copies and parts, or (without
+        `span_id`) the whole session. Returns the number of rows removed.
+
+        This covers the archive only. The same text can still be in the
+        curator's window, in a checkpoint, and in your own message history,
+        from which the next call would archive it again."""
+        rows = self.rows(session_id)
+        gone = rows if span_id is None else [
+            r for r in rows if r.span_id == span_id or _is_part_of(r.span_id, span_id)]
+        self._forget(session_id, gone)
+        return len(gone)
+
+    def expire(self) -> int:
+        """Remove rows older than `max_age`. Runs by itself before every read."""
+        if self.max_age is None:
+            return 0
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=self.max_age)
+        gone = self._older_than(cutoff.isoformat(timespec="seconds"))
+        for session_id in {r.session_id for r in gone}:
+            self._forget(session_id, [r for r in gone if r.session_id == session_id])
+        return len(gone)
+
+    def _forget(self, session_id: str, gone: list[ArchivedSpan]) -> None:
+        if gone:
+            self._remove(session_id, gone)
+            forget = getattr(self.retriever, "forget", None)
+            if forget is not None:
+                forget([r.content for r in gone])
+
+    # -- reading by id ----------------------------------------------------------
     def get(self, session_id: str, span_id: str) -> ArchivedSpan | None:
         """Exact recall by archive id (v0.11). A span can be archived more
         than once (masked, elided, then dropped); the fullest copy wins."""
-        hits = [r for r in self._spans.get(session_id, []) if r.span_id == span_id]
+        hits = [r for r in self.rows(session_id) if r.span_id == span_id]
         return max(hits, key=lambda r: len(r.content)) if hits else None
 
     def recall(self, session_id: str, span_id: str) -> list[ArchivedSpan]:
@@ -380,20 +497,20 @@ class SpanArchive:
         such parts exist they ARE the full output - the span's own row only
         holds the masked view - so they are returned in part order.
         Otherwise the span's fullest archived copy is returned."""
-        m = _SPAN_ID_RE.fullmatch(span_id)
-        if m:
-            n = int(m.group(1))
-            prefixes = tuple(f"{p}-{n}-" for p in ("raw", "gpart", "gfr"))
-            seen: dict[str, ArchivedSpan] = {}
-            for r in self._spans.get(session_id, []):
-                if r.span_id == f"raw-{n}" or r.span_id.startswith(prefixes):
-                    best = seen.get(r.span_id)
-                    if best is None or len(r.content) > len(best.content):
-                        seen[r.span_id] = r
-            if seen:
-                return [seen[k] for k in sorted(seen, key=_part_order)]
+        seen: dict[str, ArchivedSpan] = {}
+        for r in self.rows(session_id):
+            if _is_part_of(r.span_id, span_id):
+                best = seen.get(r.span_id)
+                if best is None or len(r.content) > len(best.content):
+                    seen[r.span_id] = r
+        if seen:
+            return [seen[k] for k in sorted(seen, key=_part_order)]
         row = self.get(session_id, span_id)
         return [row] if row is not None else []
+
+    # -- writing ----------------------------------------------------------------
+    def _cleaned(self, rec: ArchivedSpan) -> ArchivedSpan:
+        return rec if self.redact is None else replace(rec, content=self.redact(rec.content))
 
     def put(self, session_id: str, span, reason: str, step: int) -> ArchivedSpan:
         """Archive one dropped span (idempotent per span_id + reason).
@@ -401,22 +518,14 @@ class SpanArchive:
         A span that is dropped, re-admitted, and dropped again must not
         duplicate its archive row - sticky evidence and re-admission loops
         would otherwise inflate the archive and skew search ranking."""
-        key = (session_id, span.span_id, reason)
-        if key in self._keys:
-            return next(
-                r
-                for r in self._spans.get(session_id, [])
-                if r.span_id == span.span_id and r.reason == reason
-            )
-        rec = ArchivedSpan(
+        return self.restore(ArchivedSpan(
             span_id=span.span_id,
             session_id=session_id,
             span_class=span.span_class,
             content=span.content,
             reason=reason,
             dropped_at_step=step,
-        )
-        return self.restore(rec)
+        ))
 
     def restore(self, rec: ArchivedSpan) -> ArchivedSpan:
         """Append an existing ArchivedSpan row AND index it (v0.9).
@@ -424,31 +533,21 @@ class SpanArchive:
         Used by `put()` and by checkpoint restore (`Curator.from_state`).
         Rows restored by appending to the private lists directly were
         invisible to search - the inverted index and document frequencies
-        were never rebuilt. Idempotent per (session, span_id, reason)."""
-        key = (rec.session_id, rec.span_id, rec.reason)
-        if key in self._keys:
-            return next(
-                r
-                for r in self._spans.get(rec.session_id, [])
-                if r.span_id == rec.span_id and r.reason == rec.reason
-            )
-        self._keys.add(key)
-        rows = self._spans.setdefault(rec.session_id, [])
-        idx = len(rows)
-        rows.append(rec)
-        df = self._df.setdefault(rec.session_id, {})
-        postings = self._postings.setdefault(rec.session_id, {})
-        for t in rec.tokens:
-            df[t] = df.get(t, 0) + 1
-            postings.setdefault(t, []).append(idx)
+        were never rebuilt. Idempotent per (session, span_id, reason); other
+        content under the same key replaces the row, because span ids start
+        again when a session does."""
+        rec = self._cleaned(rec)
+        old = self._find((rec.session_id, rec.span_id, rec.reason))
+        if old is not None:
+            if old.content == rec.content:
+                return old
+            self._forget(rec.session_id, [old])
+        self._append(rec)
         return rec
 
     def recent(self, session_id: str, k: int = 10) -> list[ArchivedSpan]:
         """The k most recently archived spans for one session."""
-        return list(self._spans.get(session_id, []))[-k:]
-
-    def sessions(self) -> list[str]:
-        return sorted(self._spans.keys())
+        return self.rows(session_id)[-k:]
 
     def search(
         self,
@@ -501,30 +600,126 @@ class SpanArchive:
         more). Returns at most `top_k` spans scoring at least `min_score`
         (i.e. at least one meaningful shared token), best first. Uses the
         inverted index: work is proportional to the query's postings."""
-        rows = self._spans.get(session_id, [])
-        if not rows:
-            return []
-        q = tokenize(query)
-        if not q:
-            return []
-
-        df = self._df.get(session_id, {})
-        postings = self._postings.get(session_id, {})
-        n = max(1, len(rows))
-
-        # accumulate scores per row via the query's posting lists
-        score_by_idx: dict[int, float] = {}
-        for t in q:
-            idf = math.log(1.0 + n / max(1, df.get(t, 1)))
-            if idf <= 0.0:
-                continue
-            for idx in postings.get(t, ()):  # rows containing t
-                score_by_idx[idx] = score_by_idx.get(idx, 0.0) + idf
-
+        self.expire()
+        n, postings = self._postings_for(session_id, tokenize(query))
+        score_by_row: dict[int, float] = {}
+        for rows in postings.values():
+            idf = math.log(1.0 + n / len(rows))
+            for i in rows:
+                score_by_row[i] = score_by_row.get(i, 0.0) + idf
+        numbers = [i for i, score in score_by_row.items() if score >= min_score]
         scored = [
-            (score, rows[idx])
-            for idx, score in score_by_idx.items()
-            if score >= min_score and (span_class is None or rows[idx].span_class == span_class)
+            (score_by_row[i], row)
+            for i, row in zip(numbers, self._numbered(session_id, numbers))
+            if row is not None and (span_class is None or row.span_class == span_class)
         ]
         scored.sort(key=lambda pair: (-pair[0], pair[1].span_id))
         return scored[:top_k]
+
+
+class SQLiteArchive(SpanArchive):
+    """`SpanArchive` in a SQLite file (or any path `sqlite3` accepts).
+
+        archive = SQLiteArchive("archive.db", max_age=7 * 86400)
+        mc = MessageCurator(token_budget=24_000, archive=archive, session_id="user-42")
+
+    The text of what left the window stays on disk instead of in memory, and
+    other processes can open the same file. Give every conversation its own
+    `session_id`: rows of one session are never returned for another.
+
+    Content is stored as plain text. Deleted and expired rows are overwritten
+    in the file, not only unlinked. Checkpoints leave the rows out, so restore
+    with `Curator.from_json(text, archive=archive)`."""
+
+    persistent = True
+
+    def __init__(self, path: Any, retriever: Retriever | None = None, **options: Any) -> None:
+        super().__init__(retriever, **options)
+        # one connection, shared by threads behind a lock
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(path, check_same_thread=False, timeout=30.0)
+        with self._lock, self._db:
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=NORMAL")
+            self._db.execute("PRAGMA secure_delete=ON")
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS spans (n INTEGER PRIMARY KEY, session_id TEXT, span_id TEXT,"
+                " span_class TEXT, content TEXT, reason TEXT, dropped_at_step INTEGER, archived_at TEXT,"
+                " UNIQUE (session_id, span_id, reason))")
+            self._db.execute("CREATE INDEX IF NOT EXISTS spans_age ON spans (archived_at)")
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS tokens (session_id TEXT, token TEXT, n INTEGER,"
+                " PRIMARY KEY (session_id, token, n)) WITHOUT ROWID")
+            self._db.execute("CREATE INDEX IF NOT EXISTS tokens_n ON tokens (n)")
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def _query(self, where: str, *args: Any) -> list[ArchivedSpan]:
+        with self._lock:
+            found = self._db.execute(
+                "SELECT span_id, session_id, span_class, content, reason, dropped_at_step, archived_at"
+                f" FROM spans {where}", args).fetchall()
+        return [ArchivedSpan(*f) for f in found]
+
+    def __len__(self) -> int:
+        self.expire()
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM spans").fetchone()[0]
+
+    def rows(self, session_id: str) -> list[ArchivedSpan]:
+        self.expire()
+        return self._query("WHERE session_id = ? ORDER BY n", session_id)
+
+    def sessions(self) -> list[str]:
+        self.expire()
+        with self._lock:
+            return [s for (s,) in self._db.execute("SELECT DISTINCT session_id FROM spans ORDER BY session_id")]
+
+    def _cleaned(self, rec: ArchivedSpan) -> ArchivedSpan:
+        rec = super()._cleaned(rec)
+        # SQLite refuses half a surrogate pair, which broken tool output can hold
+        content = rec.content.encode("utf-8", "replace").decode("utf-8")
+        return rec if content == rec.content else replace(rec, content=content)
+
+    def _find(self, key: tuple[str, str, str]) -> ArchivedSpan | None:
+        return next(iter(self._query("WHERE session_id = ? AND span_id = ? AND reason = ?", *key)), None)
+
+    def _append(self, rec: ArchivedSpan) -> None:
+        with self._lock, self._db:
+            n = self._db.execute(
+                "INSERT INTO spans (span_id, session_id, span_class, content, reason, dropped_at_step, archived_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (rec.span_id, rec.session_id, rec.span_class, rec.content, rec.reason,
+                 rec.dropped_at_step, rec.archived_at)).lastrowid
+            self._db.executemany("INSERT INTO tokens VALUES (?, ?, ?)",
+                                 [(rec.session_id, t, n) for t in sorted(rec.tokens)])
+
+    def _remove(self, session_id: str, gone: list[ArchivedSpan]) -> None:
+        with self._lock:
+            with self._db:
+                for r in gone:
+                    key = (session_id, r.span_id, r.reason)
+                    self._db.execute("DELETE FROM tokens WHERE n IN (SELECT n FROM spans"
+                                     " WHERE session_id = ? AND span_id = ? AND reason = ?)", key)
+                    self._db.execute("DELETE FROM spans WHERE session_id = ? AND span_id = ? AND reason = ?", key)
+            # the write-ahead log still holds the old pages
+            self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+    def _older_than(self, cutoff: str) -> list[ArchivedSpan]:
+        return self._query("WHERE archived_at < ?", cutoff)
+
+    def _postings_for(self, session_id: str, tokens: set[str]) -> tuple[int, dict[str, list[int]]]:
+        postings: dict[str, list[int]] = {}
+        with self._lock:
+            n = self._db.execute("SELECT COUNT(*) FROM spans WHERE session_id = ?", (session_id,)).fetchone()[0]
+            for t in tokens:
+                found = [i for (i,) in self._db.execute(
+                    "SELECT n FROM tokens WHERE session_id = ? AND token = ?", (session_id, t))]
+                if found:
+                    postings[t] = found
+        return n, postings
+
+    def _numbered(self, session_id: str, numbers: list[int]) -> Sequence[ArchivedSpan | None]:
+        return [next(iter(self._query("WHERE n = ?", i)), None) for i in numbers]

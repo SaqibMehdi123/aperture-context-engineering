@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 406 tests
+python -m pytest -q               # 438 tests
 ```
 
 ### As a Claude Code plugin
@@ -129,6 +129,9 @@ OpenAI schema and `anthropic_tool_schema()`. Recalled spans come back inside
 a provenance envelope and keep their taint. A cleared tool result names its
 archive id (`archive id s00035`), and searching for that id returns that
 exact output in full.
+
+The archive lives in memory by default. It can also
+[live in a file, expire, redact and delete](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#storing-the-archive-file-expiry-deletion-redaction).
 
 ### 4. Audit a transcript before changing any code
 

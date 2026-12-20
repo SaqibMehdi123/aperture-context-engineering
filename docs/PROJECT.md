@@ -152,7 +152,7 @@ one:
 | 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
 | 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Paraphrases: with an optional embedding function. Word forms: no |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first three |
-| 5 | The archive can be stored outside memory, with expiry and deletion | in memory, plus whole-session checkpoints |
+| 5 | The archive can be stored outside memory, with expiry and deletion | yes: `SQLiteArchive`, `max_age`, `delete()` |
 | 6 | Results are published for at least three large models with repeated runs, plus one public benchmark | single sessions |
 | 7 | The public API is documented and stable, with a deprecation policy | not stated |
 
@@ -166,8 +166,8 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules, and gaps 4-7 are fixed (7 is opt-in). The appendix
-shows each one.
+plainly stated rules, and gaps 4-7 and 9 are fixed (7 is opt-in). The
+appendix shows each one.
 
 | # | Gap | What happens | Workaround today |
 |---|---|---|---|
@@ -180,7 +180,7 @@ shows each one.
 | 6 | ~~The multilingual eval does not test language search~~ **Fixed** | six `words_*` families have no number in the question, and all fail with an ASCII-only tokenizer. The older `multilingual_*` families still pass with one | - |
 | 7 | ~~Paraphrases are not recalled~~ **Fixed, opt-in** (#9) | keyword search alone still misses them. With `retriever=EmbeddingRetriever(embed)`, 14 of 20 came back in a small test (`bench/paraphrase_recall.py`) | - |
 | 8 | **Wrappers do not add `archive_search`** | one-line users get automatic recall only | call `bind_tools` and handle the tool |
-| 9 | **The archive has no expiry, deletion or external storage** | it holds the full transcript in memory | manage the checkpoint yourself |
+| 9 | ~~The archive has no expiry, deletion or external storage~~ **Fixed** | `SQLiteArchive` stores it in a file; `max_age`, `redact` and `delete()` work for both kinds. The default is still in memory with no expiry | - |
 
 What remains of gap 1b touches the project's main promise, but more patterns
 will not close it. It is also untested whether real models follow the kept
@@ -244,7 +244,7 @@ then get smarter.
 | Curate once per turn, not per retry | Planned | add one retry at a lower budget on a context-overflow error (New) |
 | More provider shapes and eval languages | Planned (#10) | scripts not yet covered are the most useful |
 | Better archive access: search within one result, line ranges, optional automatic `archive_search` in the wrappers | New (gap 8) | stays within the budget |
-| Archive storage interface: memory by default, SQLite from the standard library, with expiry, deletion and a redaction hook | New (gap 9) | OWASP recommends limited retention and expiry of unverified memory [16] |
+| **Done.** Archive storage interface: memory by default, SQLite from the standard library, with expiry, deletion and a redaction hook | New (gap 9) | OWASP recommends limited retention and expiry of unverified memory [16] |
 | Minimum-gain rule: skip a cut that saves too little to justify breaking the cache | New; from [4] | measured with `cost_estimate()` |
 | Compaction events that users can observe or cancel | New; from [8] | an optional OpenTelemetry bridge outside the core |
 
@@ -419,6 +419,14 @@ by_meaning = EmbeddingRetriever(lambda texts: [[float(any(w in t for w in c)) fo
 fact = "Maria approved the refund."
 ask = dict(question="Who signed off on giving the money back?", user_turn_share=0)
 print("Keywords only", survives([fact], fact, **ask), "/ with a retriever", survives([fact], fact, retriever=by_meaning, **ask))  # False / True
+
+# Gap 9: deletion, and redaction before anything is archived
+from types import SimpleNamespace
+from aperture_lite import SpanArchive
+
+store = SpanArchive(redact=lambda text: text.replace("hunter2", "[removed]"), max_age=3600)
+store.put("chat-1", SimpleNamespace(span_id="s00001", span_class="tool_result", content="token hunter2"), "dropped", 1)
+print("Stored", [r.content for r in store.rows("chat-1")], "deleted", store.delete("chat-1"), "left", len(store))  # ['token [removed]'] 1 0
 
 # Gap 6: without language-aware search, the numbered families still pass
 # and the words_* families fail

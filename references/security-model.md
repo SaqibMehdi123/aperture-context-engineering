@@ -80,9 +80,12 @@ how to layer real defenses around it.
 - **Implicit constraints are not protected.** Only stated rules can be
   pinned (the governance-decay paper reports the same limit). A policy
   that exists only as a pattern in earlier examples can still be lost.
-- **No secrets handling.** The archive and the checkpoint (`to_json()`)
-  hold everything that was ever in context, verbatim. Treat them with the
-  same care as the transcript itself (encryption at rest, retention).
+- **No secrets handling by default.** The archive and the checkpoint
+  (`to_json()`) hold everything that was ever in context, verbatim. Treat them
+  with the same care as the transcript itself. `redact=`, `max_age=` and
+  `delete()` on the archive limit what it keeps and for how long
+  ([integration.md](integration.md), "Storing the archive"); finding the
+  secrets is your redactor's job, and a checkpoint's window is not redacted.
 
 ## Recommended layering
 

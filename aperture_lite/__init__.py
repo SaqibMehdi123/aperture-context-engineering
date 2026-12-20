@@ -28,6 +28,7 @@ from aperture_lite.archive import (
     Match,
     Retriever,
     SpanArchive,
+    SQLiteArchive,
     has_cjk,
     tokenize,
 )
@@ -97,6 +98,7 @@ __all__ = [
     "EmbeddingRetriever",
     "Match",
     "Retriever",
+    "SQLiteArchive",
     "ArchivedSpan",
     "TraceLedger",
     "SurvivalProbes",
