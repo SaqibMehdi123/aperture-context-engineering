@@ -57,8 +57,23 @@ r = client.aperture.last_report     # savings_frac, over_budget, failed_open, er
 - Each wrapper owns one `MessageCurator`, which is incremental when the
   history only grows. Use one wrapped client per conversation, or call
   `client.aperture.use(MessageCurator(...))` to switch.
-- For archive recall, combine with
-  `bind_tools(client.aperture.curator.curator)` (Mode 3).
+- `archive_tool=True` lets the model search what was removed, without changes
+  to your loop. The wrapper offers it `archive_search` and answers those calls
+  itself:
+  - Each search is one extra, billed request, at most 3 per call.
+    `client.aperture.recalls` lists them with their `usage`, which is not part
+    of the response you get.
+  - If the model calls your tools in the same response, they are not run: the
+    model is told to call them again after the search.
+  - Results are cut to the room left in `token_budget`. The model can ask for
+    more by line number, or search inside one result.
+  - The search is not added to your history, so the model may repeat it later.
+  - The tool is left out of streamed requests, chat requests with `n` above 1,
+    Responses requests that use `conversation` or `background`, and those with
+    `store=False` unless `reasoning.encrypted_content` is included.
+  - If you already pass a tool named `archive_search`, the wrapper leaves it
+    to you. `bind_tools(client.aperture.curator.curator)` gives you the
+    handler.
 
 ## Pattern 1: OpenAI-style messages loop (the most common shape)
 

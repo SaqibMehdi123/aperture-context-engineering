@@ -166,7 +166,7 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules, and gaps 4-7 and 9 are fixed (7 is opt-in). The
+plainly stated rules, and gaps 4-9 are fixed (7 and 8 are opt-in). The
 appendix shows each one.
 
 | # | Gap | What happens | Workaround today |
@@ -179,7 +179,7 @@ appendix shows each one.
 | 5 | ~~Text is not normalized~~ **Fixed** | search compares folded text (accents, Arabic and Persian letters, digits). The original is stored and sent. Simplified and traditional Chinese are still different words, and so are Persian words written with and without a half-space | - |
 | 6 | ~~The multilingual eval does not test language search~~ **Fixed** | six `words_*` families have no number in the question, and all fail with an ASCII-only tokenizer. The older `multilingual_*` families still pass with one | - |
 | 7 | ~~Paraphrases are not recalled~~ **Fixed, opt-in** (#9) | keyword search alone still misses them. With `retriever=EmbeddingRetriever(embed)`, 14 of 20 came back in a small test (`bench/paraphrase_recall.py`) | - |
-| 8 | **Wrappers do not add `archive_search`** | one-line users get automatic recall only | call `bind_tools` and handle the tool |
+| 8 | ~~Wrappers do not add `archive_search`~~ **Fixed, opt-in** | `archive_tool=True` offers the tool and answers its calls, within the budget. Not for streams | - |
 | 9 | ~~The archive has no expiry, deletion or external storage~~ **Fixed** | `SQLiteArchive` stores it in a file; `max_age`, `redact` and `delete()` work for both kinds. The default is still in memory with no expiry | - |
 
 What remains of gap 1b touches the project's main promise, but more patterns
@@ -243,7 +243,7 @@ then get smarter.
 | LlamaIndex adapter | Planned | thin and duck-typed |
 | Curate once per turn, not per retry | Planned | add one retry at a lower budget on a context-overflow error (New) |
 | More provider shapes and eval languages | Planned (#10) | scripts not yet covered are the most useful |
-| Better archive access: search within one result, line ranges, optional automatic `archive_search` in the wrappers | New (gap 8) | stays within the budget |
+| **Done.** Better archive access: search within one result, line ranges, optional automatic `archive_search` in the wrappers | New (gap 8) | stays within the budget |
 | **Done.** Archive storage interface: memory by default, SQLite from the standard library, with expiry, deletion and a redaction hook | New (gap 9) | OWASP recommends limited retention and expiry of unverified memory [16] |
 | Minimum-gain rule: skip a cut that saves too little to justify breaking the cache | New; from [4] | measured with `cost_estimate()` |
 | Compaction events that users can observe or cancel | New; from [8] | an optional OpenTelemetry bridge outside the core |
@@ -419,6 +419,11 @@ by_meaning = EmbeddingRetriever(lambda texts: [[float(any(w in t for w in c)) fo
 fact = "Maria approved the refund."
 ask = dict(question="Who signed off on giving the money back?", user_turn_share=0)
 print("Keywords only", survives([fact], fact, **ask), "/ with a retriever", survives([fact], fact, retriever=by_meaning, **ask))  # False / True
+
+# Gap 8: the wrapper offers archive_search and answers it
+client = wrap_openai(FakeClient, token_budget=900, archive_tool=True)
+sent = client.chat.completions.create(model="x", messages=[{"role": "user", "content": "hi"}])
+print("Tools offered", [t["function"]["name"] for t in sent["tools"]])                    # ['archive_search']
 
 # Gap 9: deletion, and redaction before anything is archived
 from types import SimpleNamespace

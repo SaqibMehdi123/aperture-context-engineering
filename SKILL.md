@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 438 tests
+python -m pytest tests/ -q            # 491 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -159,9 +159,14 @@ tools, handle = bind_tools(mc.curator)          # OpenAI schema + dispatcher
 result_text = handle("archive_search", tool_call_arguments)  # JSON string or dict
 ```
 
+With the one-line wrappers, `wrap_openai(client, archive_tool=True)` (also
+`wrap_anthropic`, `aperture_middleware`) does this for you; each search is one
+extra billed request.
+
 Results come back labelled as archived reference data, with tool output
 re-tainted. A cleared tool result names its archive id; querying that id
-(`s00035`) restores that exact output in full. Auto re-admission fires on what the newest question
+(`s00035`) restores that exact output in full, `s00035 disk full` shows its
+matching lines, and `lines="120-180"` a range. Auto re-admission fires on what the newest question
 references; the tool covers what the *model* decides it needs.
 
 ## Mode 4 - audit before changing anything
