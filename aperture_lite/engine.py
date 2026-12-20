@@ -615,6 +615,7 @@ def op_keep_recent(
     protect_ids: set[str] | None = None,
     spare_oversized: int = 0,
     tail_token_cap: int | None = None,
+    unread_ids: Iterable[str] = (),
 ) -> WindowDiff:
     """Keep the cache head plus the most recent droppable evidence.
 
@@ -647,6 +648,8 @@ def op_keep_recent(
         s
         for s in window.spans
         if not s.cache_head and not (s.pinned or s.protected) and not s.is_sticky(window.step)
+        # clearing a native result would send the model back to repeat the call
+        and not (s.span_id in unread_ids and "cleared_raw" in s.meta)
     ]
 
     drop_ids: set[str] = set()
@@ -711,13 +714,26 @@ def op_keep_recent(
     )
 
 
+def _unread_results(window: Window) -> set[str]:
+    """Answers to the model's last tool calls, which it has not seen yet."""
+    out: set[str] = set()
+    for s in reversed(window.spans):
+        if s.span_class == SPAN_ASSISTANT:
+            break
+        if s.span_class == SPAN_TOOL_RESULT and ("cleared_raw" in s.meta or "tool_call_id" in s.meta.get("msg_extra", "")):
+            out.add(s.span_id)
+    return out
+
+
 def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
 
 
-def op_dedupe(window: Window, threshold: float = 0.8, lookback: int = 12) -> WindowDiff:
+def op_dedupe(
+    window: Window, threshold: float = 0.8, lookback: int = 12, unread_ids: Iterable[str] = ()
+) -> WindowDiff:
     """Drop older spans that near-duplicate a newer span in the same class.
 
     Redundant tool outputs are the bulk of agent context (60-90% of coding-
@@ -730,7 +746,7 @@ def op_dedupe(window: Window, threshold: float = 0.8, lookback: int = 12) -> Win
         if newer.span_id in drop_ids or newer.pinned or newer.protected or newer.is_sticky(window.step):
             continue
         for older in tail[:i]:
-            if older.span_id in drop_ids or older.pinned or older.protected:
+            if older.span_id in drop_ids or older.pinned or older.protected or older.span_id in unread_ids:
                 continue
             if older.span_class != newer.span_class:
                 continue
@@ -945,6 +961,27 @@ def readmit_excerpt(text: str, terms: set[str], max_tokens: int, note: str = "")
     return f"{body}\n{note}" if note else body
 
 
+def _elided_text(
+    text: str,
+    head_tokens: int = _ELIDE_HEAD_TOKENS,
+    tail_tokens: int = _ELIDE_TAIL_TOKENS,
+    keep_error_lines: bool = True,
+    keep_error_tokens: int = _ELIDE_ERROR_TOKENS,
+) -> str | None:
+    """`text` as head + marker + error lines + tail; None when that would not
+    remove anything meaningful."""
+    head_cut = _cut_head(text, head_tokens)
+    tail_cut = _cut_tail(text, tail_tokens)
+    if tail_cut <= head_cut + 50:
+        return None
+    kept_block = ""
+    if keep_error_lines:
+        kept = _salient_lines(text[head_cut:tail_cut], keep_error_tokens)
+        if kept:
+            kept_block = "\n[kept from elided region]\n" + "\n".join(kept) + "\n"
+    return text[:head_cut] + "\n" + _ELIDE_MARKER.format(n=tail_cut - head_cut) + kept_block + "\n" + text[tail_cut:]
+
+
 def op_elide(
     window: Window,
     elide_above_frac: float = 0.2,
@@ -972,8 +1009,7 @@ def op_elide(
     a build log elides to head + errors + tail, not head + silence + tail.
 
     Spans carrying provider-native message payloads (meta "raw_msg") are
-    skipped here: their structure is masked at ingest time instead, never
-    rewritten in place.
+    skipped here: `Curator._elide_native` shortens the strings inside them.
 
     A span is elided when its estimated tokens exceed `elide_above_frac` of
     the window budget and eliding would actually shrink it. The pending
@@ -986,25 +1022,10 @@ def op_elide(
         if s.tokens <= threshold_tokens:
             continue
         if s.meta.get("raw_msg"):
-            continue  # provider-native payload: masked at ingest, not elided
-        head_cut = _cut_head(s.content, head_tokens)
-        tail_cut = _cut_tail(s.content, tail_tokens)
-        if tail_cut <= head_cut + 50:  # nothing meaningful to recover
+            continue  # provider-native payload: see Curator._elide_native
+        elided = _elided_text(s.content, head_tokens, tail_tokens, keep_error_lines, keep_error_tokens)
+        if elided is None:
             continue
-        n_elided = len(s.content) - (head_cut + (len(s.content) - tail_cut))
-        kept_block = ""
-        if keep_error_lines:
-            kept = _salient_lines(s.content[head_cut:tail_cut], keep_error_tokens)
-            if kept:
-                kept_block = "\n[kept from elided region]\n" + "\n".join(kept) + "\n"
-        elided = (
-            s.content[:head_cut]
-            + "\n"
-            + _ELIDE_MARKER.format(n=n_elided)
-            + kept_block
-            + "\n"
-            + s.content[tail_cut:]
-        )
         replacements.append((s.span_id, elided))
     kept = tuple(s.span_id for s in window.spans)
     return WindowDiff(
@@ -1867,7 +1888,12 @@ class Curator:
         high_water = int(self.window.token_budget * self.compact_high)
         low_water = int(self.window.token_budget * self.compact_low)
         compaction_due = used >= high_water or used > self.window.token_budget
+        # the pending question is never a drop/elide victim, however bulky
+        protect_ids = {self._pending_query_id} if self._pending_query_id else set()
+        dropped_all: list[dict[str, Any]] = []
         if compaction_due:
+            # results cleared earlier say nothing: their calls make room first
+            dropped_all.extend(self._shed_native_pairs(low_water, protect_ids))
             plan = self.selector.select(self.window)
             head_tokens = sum(
                 s.tokens
@@ -1888,10 +1914,12 @@ class Curator:
             ]
         else:
             plan = []
-        # the pending question is never a drop/elide victim, however bulky
-        protect_ids = {self._pending_query_id} if self._pending_query_id else set()
+        unread = _unread_results(self.window) if compaction_due else set()
 
-        dropped_all: list[dict[str, Any]] = []
+        def spared() -> set[str]:
+            """What the model has not read stays whole if the cut made room."""
+            return unread if self.window.total_tokens() < high_water else set()
+
         elided_all: list[dict[str, Any]] = []
         vetoed_all: list[str] = []
         head_before = self.window.head_fingerprint()
@@ -1899,7 +1927,9 @@ class Curator:
         for op_name, params in plan:
             params = dict(params)
             if op_name in ("keep_recent", "elide"):
-                params.setdefault("protect_ids", protect_ids)
+                params.setdefault("protect_ids", protect_ids | (spared() if op_name == "elide" else set()))
+            if op_name in ("keep_recent", "dedupe"):
+                params["unread_ids"] = unread
             if op_name == "keep_recent":
                 # oversized survivors are spared here and shrunk by elide next
                 params.setdefault(
@@ -1984,7 +2014,12 @@ class Curator:
                 )
 
         if compaction_due:
+            elided_all.extend(self._elide_native(protect_ids | spared()))
             dropped_all.extend(self._shed_native_pairs(low_water, protect_ids))
+            budget = self.window.token_budget
+            if self.window.total_tokens() > budget:
+                dropped_all.extend(self._shed_native_pairs(budget, protect_ids, keep=1))
+                elided_all.extend(self._elide_native(protect_ids, until=budget))
         if self.progress_note and self._progress:
             self._upsert_progress()
 
@@ -2142,20 +2177,26 @@ class Curator:
 
     @staticmethod
     def _call_labels(span: Span) -> list[str]:
-        """`name(arguments)` for each OpenAI tool call an assistant span carries."""
-        extra = span.meta.get("msg_extra")
-        if not extra or span.span_class != SPAN_ASSISTANT:
+        """`name(arguments)` for each tool call an assistant span carries."""
+        if span.span_class != SPAN_ASSISTANT:
             return []
         try:
-            calls = json.loads(extra).get("tool_calls") or []
+            extra = span.meta.get("msg_extra")
+            if extra:
+                calls = [c.get("function") for c in json.loads(extra).get("tool_calls") or []]
+            else:  # one provider-native turn: Responses, Anthropic, Bedrock or Gemini
+                m = json.loads(span.meta.get("raw_msg") or "{}")
+                blocks = m.get("content") if isinstance(m.get("content"), list) else m.get("parts") or []
+                calls = [m if m.get("type") in ("function_call", "custom_tool_call") else None]
+                calls += [b if b.get("type") == "tool_use" else b.get("toolUse") or b.get("functionCall")
+                          for b in blocks if isinstance(b, dict)]
         except (ValueError, TypeError, AttributeError):
             return []
         out = []
-        for c in calls:
-            fn = c.get("function") if isinstance(c, dict) else None
+        for fn in calls:
             if not isinstance(fn, dict) or not fn.get("name"):
                 continue
-            raw = fn.get("arguments") or ""
+            raw = fn.get("arguments") or fn.get("input") or fn.get("args") or ""
             try:
                 parsed = json.loads(raw) if isinstance(raw, str) else raw
             except (ValueError, TypeError):
@@ -2639,7 +2680,51 @@ class Curator:
                     break
         return self._outside_tool_group(idx)
 
-    def _shed_native_pairs(self, target: int, protect_ids: set[str]) -> list[dict[str, Any]]:
+    def _elide_native(self, protect_ids: set[str], until: int | None = None) -> list[dict[str, Any]]:
+        """Shorten the long strings inside provider-native spans: oversized
+        results, and the inputs of calls whose result was cleared. With
+        `until`, every call and result, oldest first, until the window fits."""
+        from aperture_lite.adapters import _native_text, _shorten_native
+
+        out: list[dict[str, Any]] = []
+        limit = int(self.window.token_budget * self.selector.elide_above_frac)
+
+        def shorten(text: str) -> str:
+            if 2 * estimate_tokens(text) <= 3 * _ELIDED_MAX_TOKENS:  # as in op_keep_recent
+                return text
+            return _elided_text(text, keep_error_lines=self.keep_error_lines) or text
+
+        spans = self.window.spans
+        for i, s in enumerate(spans):
+            is_result = "cleared_raw" in s.meta
+            if s.protected or s.span_id in protect_ids or not (is_result or _span_calls(s) == {"#native"}):
+                continue
+            if until is not None:
+                if self.window.total_tokens() <= until:
+                    break
+            elif is_result:
+                if s.tokens <= limit:
+                    continue
+            elif i + 1 >= len(spans) or spans[i + 1].meta.get("cleared") != "true":
+                continue
+            old = json.loads(s.meta["raw_msg"])
+            new = _shorten_native(old, shorten)
+            if new == old:
+                continue
+            self.archive.put(self.session_id, s, "elided (full content archived)", self.window.step)
+            raw, text = json.dumps(new, ensure_ascii=False, sort_keys=True), _native_text(new)
+            spans[i] = replace(
+                s, content=text,
+                extra_tokens=s.extra_tokens - _raw_overhead(s.meta["raw_msg"], s.content) + _raw_overhead(raw, text),
+                meta={**s.meta, "raw_msg": raw, "elided": "true"},
+            )
+            out.append({"span_id": s.span_id, "class": s.span_class,
+                        "bytes_before": s.bytes, "bytes_after": spans[i].bytes})
+        return out
+
+    def _shed_native_pairs(
+        self, target: int, protect_ids: set[str], keep: int | None = None
+    ) -> list[dict[str, Any]]:
         """v0.10.1: provider-native results are CLEARED in place, which keeps
         the call/result pair on the wire - one stub + placeholder per call,
         forever. Long native loops therefore had a floor that grew without
@@ -2647,14 +2732,15 @@ class Curator:
         the OLDEST (call, cleared result) pairs whole: removing an
         assistant/user pair keeps role alternation and pairing valid. A
         Responses answer (reasoning, calls, outputs) is one such pair. The
-        newest `keep_native_pairs` pairs always stay."""
+        newest `keep_native_pairs` pairs stay, unless the budget needs them."""
         shed: list[dict[str, Any]] = []
-        keep = max(0, int(self.keep_native_pairs))
+        keep = max(0, int(self.keep_native_pairs if keep is None else min(keep, self.keep_native_pairs)))
         while self.window.total_tokens() > target:
             pairs = self._native_pairs(protect_ids)
             if len(pairs) <= keep:
                 break
             gone = {s.span_id for s in pairs[0]}
+            self._progress.extend(label for s in pairs[0] for label in self._call_labels(s))
             for s in pairs[0]:
                 if s.meta.get("cleared") != "true" and s.content != "(reasoning)":
                     self.archive.put(self.session_id, s, "native tool pair shed (result already cleared)", self.window.step)

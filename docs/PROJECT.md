@@ -182,6 +182,7 @@ appendix shows each one.
 | 8 | ~~Wrappers do not add `archive_search`~~ **Fixed, opt-in** | `archive_tool=True` offers the tool and answers its calls, within the budget. Not for streams | - |
 | 9 | ~~The archive has no expiry, deletion or external storage~~ **Fixed** | `SQLiteArchive` stores it in a file; `max_age`, `redact` and `delete()` work for both kinds. The default is still in memory with no expiry | - |
 | 10 | ~~SDK objects and most Responses items break the history~~ **Fixed** | found by running the official SDK examples: OpenAI objects switched curation off, Anthropic blocks were sent as their `repr`, and 36 of 39 Responses item types (reasoning included) became empty messages | - |
+| 11 | ~~Native tool results are cut on arrival~~ **Fixed** | Anthropic, Responses and Gemini results over 400 tokens lost their middle at any budget, and the newest one could be cleared unread | - |
 
 What remains of gap 1b touches the project's main promise, but more patterns
 will not close it. It is also untested whether real models follow the kept

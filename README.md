@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 533 tests
+python -m pytest -q               # 583 tests
 ```
 
 ### As a Claude Code plugin
@@ -211,7 +211,7 @@ The suite also checks:
 
 - Every curated list is API-valid: no orphaned tool messages, and pairs leave
   together.
-- An Anthropic-native 40-call loop stays within budget (78% saved).
+- An Anthropic-native 40-call loop stays within budget (84% saved).
 - Re-admitted evidence keeps its taint and provenance.
 - A restored checkpoint is still searchable.
 

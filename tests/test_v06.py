@@ -282,7 +282,8 @@ def test_b3_oversized_native_tool_result_masked_not_deleted():
             {"type": "tool_result", "tool_use_id": "tu_9", "content": big}]},
         {"role": "user", "content": "summarize"},
     ]
-    out, _ = curate_messages(messages, token_budget=100000)
+    assert curate_messages(messages, token_budget=100000)[0] == messages  # room for it: untouched
+    out, _ = curate_messages(messages, token_budget=1000)
     tr = [b for m in out if isinstance(m.get("content"), list) for b in m["content"]
           if isinstance(b, dict) and b.get("type") == "tool_result"]
     assert tr, "native tool_result must survive (masked, never deleted)"

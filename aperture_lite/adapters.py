@@ -26,8 +26,8 @@ v0.6 hardening (from the adversarial probe suite):
   `tool_use` / `tool_result` content blocks, Responses-API
   `function_call` / `function_call_output` items, and the legacy
   `role: "function"` shape are preserved (ids, roles, order); oversized
-  string content inside a native block is masked at ingest time with the
-  full original archived - never dropped, never flattened to JSON text.
+  strings inside a native block are shortened only when a cut is due, with
+  the full original archived - never dropped, never flattened to JSON text.
 - **v0.9 - native tool results are curatable.** They used to be pinned
   forever (0% savings on Anthropic-native loops); now they are CLEARED in
   place when they leave the window (same ids, placeholder payload, full
@@ -43,7 +43,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Callable
 
 from aperture_lite.engine import (
     CLEARED_TOOL_RESULT,
@@ -52,9 +52,6 @@ from aperture_lite.engine import (
     SPAN_SYSTEM,
     SPAN_TOOL_RESULT,
     Curator,
-    Span,
-    _cut_head,
-    _cut_tail,
     looks_like_constraint,
 )
 import aperture_lite.engine as _eng  # attribute access: set_token_counter() must take effect here too
@@ -64,11 +61,6 @@ _log = logging.getLogger("aperture_lite")
 # Backward-compatible alias: the independent stress suite imports the
 # sniffer under its pre-0.6 private name (re-exported here).
 _looks_like_constraint = looks_like_constraint
-
-# B3: a provider-native tool_result block whose string content exceeds this
-# many tokens is masked at ingest (head+tail excerpt; full original archived).
-_STRUCTURED_MASK_TOKENS = 400
-
 
 # -- SDK objects ---------------------------------------------------------------
 _LANGCHAIN_TYPES = {"human", "ai", "system", "tool", "function", "chat"}
@@ -163,7 +155,6 @@ def _ingest_item(ap: Curator, m: dict[str, Any]) -> None:
         meta["call_id"] = str(call_id)
     clearable = mtype in _CLEARABLE_OUTPUTS and m.get("output") is not None
     if clearable:
-        m = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
         meta["cleared_raw"] = _cleared_raw(m)
     has_result = kind == "output" or any(m.get(k) for k in ("output", "outputs", "results"))
     screenshot = isinstance(m.get("output"), dict) and m["output"].get("type") == "computer_screenshot"
@@ -300,8 +291,14 @@ def _extract_text(content: Any) -> str:
         for block in content:
             if isinstance(block, dict):
                 btype = block.get("type")
-                if btype == "text":
-                    parts.append(str(block.get("text", "")))
+                if btype in (None, "text", "input_text", "output_text") and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+                elif isinstance(block.get("toolResult"), dict):  # Bedrock
+                    parts.append(_extract_text(block["toolResult"].get("content")))
+                elif isinstance(block.get("toolUse"), dict):
+                    call = block["toolUse"]
+                    parts.append(f"Calling {call.get('name')}("
+                                 + json.dumps(call.get("input", {}), ensure_ascii=False, default=str) + ")")
                 elif btype == "tool_result":
                     parts.append(_extract_text(block.get("content")))
                 elif btype == "tool_use":
@@ -343,68 +340,45 @@ def _raw(m: dict[str, Any]) -> str:
     return json.dumps(m, ensure_ascii=False, sort_keys=True, default=str)
 
 
-def _mask_native_message(m: dict[str, Any], ap: Curator, seq: int) -> dict[str, Any]:
-    """B3: mask oversized string content INSIDE provider-native blocks
-    (head+tail excerpt, full original archived). Structure, ids, roles and
-    order are untouched - mask, never delete."""
-
-    def mask_str(s: str, hint: str) -> str:
-        if _eng.estimate_tokens(s) <= _STRUCTURED_MASK_TOKENS:
-            return s
-        head = _cut_head(s, 150)
-        tail = _cut_tail(s, 100)
-        full = Span(
-            span_id=hint,
-            span_class=SPAN_TOOL_RESULT,
-            content=s,
-            created_step=ap.window.step,
-        )
-        ap.archive.put(ap.session_id, full, "masked native tool_result (full content archived)", ap.window.step)
-        return (
-            s[:head]
-            + "\n[... masked; full output archived and searchable ...]\n"
-            + s[tail:]
-        )
-
+def _shorten_native(m: dict[str, Any], shorten: Callable[[str], str]) -> dict[str, Any]:
+    """`m` with `shorten` applied to the long strings inside its tool results
+    and tool inputs. Structure, ids, roles and order are untouched."""
     m2 = copy.deepcopy(m)
-    content = m2.get("content")
-    if isinstance(content, list):
-        for i, block in enumerate(content):
-            if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
-                # v0.9: a pinned tool_use turn whose input carries a whole
-                # file (write_file, edit) would sit in the window forever
-                for k, v in list(block["input"].items()):
-                    if isinstance(v, str):
-                        block["input"][k] = mask_str(v, f"raw-{seq}-{i}-in-{k}")
-            if isinstance(block, dict) and block.get("type") == "tool_result":
-                c = block.get("content")
-                if isinstance(c, str):
-                    block["content"] = mask_str(c, f"raw-{seq}-{i}")
-                elif isinstance(c, list):
-                    for j, sub in enumerate(c):
-                        if isinstance(sub, dict) and isinstance(sub.get("text"), str):
-                            sub["text"] = mask_str(sub["text"], f"raw-{seq}-{i}-{j}")
-    elif m2.get("type") in _CLEARABLE_OUTPUTS and isinstance(m2.get("output"), str):
-        m2["output"] = mask_str(m2["output"], f"raw-{seq}")
-    # -- Gemini-native parts (v0.8): mask long strings inside parts so a
-    # pinned provider-native turn cannot blow the budget (mask, never
-    # delete - the full original is archived and searchable).
-    if isinstance(m2.get("parts"), list):
-        for i, part in enumerate(m2["parts"]):
-            if not isinstance(part, dict):
-                continue
-            if isinstance(part.get("text"), str):
-                part["text"] = mask_str(part["text"], f"gpart-{seq}-{i}")
-            fr = part.get("functionResponse")
-            if isinstance(fr, dict):
-                resp = fr.get("response")
-                if isinstance(resp, str):
-                    fr["response"] = mask_str(resp, f"gfr-{seq}-{i}")
-                elif isinstance(resp, dict):
-                    for k, v in list(resp.items()):
-                        if isinstance(v, str):
-                            resp[k] = mask_str(v, f"gfr-{seq}-{i}-{k}")
+
+    def each(box: Any, keys: Any = None) -> None:
+        for k in list(box if keys is None else keys):
+            if isinstance(box, dict) and isinstance(box.get(k), str):
+                box[k] = shorten(box[k])
+
+    for block in m2["content"] if isinstance(m2.get("content"), list) else ():
+        if not isinstance(block, dict):
+            continue
+        for call in (block if block.get("type") == "tool_use" else None, block.get("toolUse")):
+            if isinstance(call, dict) and isinstance(call.get("input"), dict):
+                each(call["input"])
+        for result in (block if block.get("type") == "tool_result" else None, block.get("toolResult")):
+            if isinstance(result, dict):
+                each(result, ["content"])
+                for part in result["content"] if isinstance(result.get("content"), list) else ():
+                    each(part, ["text"])
+    if m2.get("type") in _CLEARABLE_OUTPUTS:
+        each(m2, ["output"])
+        for part in m2["output"] if isinstance(m2.get("output"), list) else ():
+            each(part, ["text"])
+    for part in m2["parts"] if isinstance(m2.get("parts"), list) else ():
+        response = part.get("functionResponse") if isinstance(part, dict) else None
+        if isinstance(response, dict):
+            each(response, ["response"])
+            if isinstance(response.get("response"), dict):
+                each(response["response"])
     return m2
+
+
+def _native_text(m: dict[str, Any]) -> str:
+    """Readable text of a provider-native tool call or result."""
+    if isinstance(m.get("parts"), list):
+        return _gemini_parts_text(m["parts"])
+    return _item_text(m) if _is_item(m) else _extract_text(m.get("content"))
 
 
 def _cleared_raw(m: dict[str, Any]) -> str:
@@ -471,7 +445,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
     Shared by `curate_messages` and `from_messages`. Guarantees (B1/B3):
     - tool/assistant content is never sniffed, never promoted, never
       re-labeled; pairing fields ride along on the span;
-    - provider-native payloads are masked in place (never deleted) and
+    - provider-native payloads are kept as they came (never deleted) and
       round-trip verbatim via meta["raw_msg"];
     - only USER turns are sniffed for constraint-likeness, the pin is
       capped, and the role stays `user`.
@@ -501,7 +475,6 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         if role_g in ("model", "assistant"):
             if structured:
                 has_call = any(isinstance(p, dict) and "functionCall" in p for p in parts)
-                m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
                 ap._add(  # noqa: SLF001
                     text or "(model action)",
                     SPAN_ASSISTANT,
@@ -510,7 +483,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
                     # turns are ordinary curatable spans
                     pinned=has_call,
                     extra_tokens=_eng.IMAGE_TOKENS * n_images,
-                    meta={"raw_msg": _raw(m2), "provider_native": "gemini"},
+                    meta={"raw_msg": _raw(m), "provider_native": "gemini"},
                 )
             elif text:
                 ap.ingest(text, role="assistant", meta={"provider_native": "gemini"})
@@ -524,24 +497,19 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             isinstance(p, dict) and "functionResponse" in p for p in parts
         )
         if has_tool_resp:
-            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-            # v0.9: count what goes on the WIRE (the masked payload); the
-            # unmasked original is already archived by the mask
-            text = _gemini_parts_text(m2["parts"])
             ap._add(  # noqa: SLF001
                 text or "(empty tool result)",
                 SPAN_TOOL_RESULT,
                 pinned=False,  # v0.9: curatable - CLEARED (not dropped) when it leaves
                 extra_tokens=_eng.IMAGE_TOKENS * n_images,
-                meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
+                meta={"raw_msg": _raw(m), "cleared_raw": _cleared_raw(m),
                       "provider_native": "gemini"},
             )
             return
         meta_g: dict[str, str] = {"provider_native": "gemini"}
         pin = False
         if structured:
-            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-            meta_g["raw_msg"] = _raw(m2)
+            meta_g["raw_msg"] = _raw(m)
             # v0.9: images/code parts are curatable like any user turn (an
             # old screenshot is exactly what should leave first)
         if text:
@@ -598,14 +566,13 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             # v0.9: pinned ONLY when it carries tool_use blocks (their
             # results are cleared in place, so the pair stays valid); a
             # text/thinking-only turn is curatable like any assistant turn.
-            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-            text = _extract_text(m2.get("content"))
+            text = _extract_text(m.get("content"))
             ap._add(  # noqa: SLF001
                 text or "(assistant action)",
                 SPAN_ASSISTANT,
                 pinned=_has_block(content, "tool_use"),
                 extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
-                meta={"raw_msg": _raw(m2), "provider_native": "anthropic"},
+                meta={"raw_msg": _raw(m), "provider_native": "anthropic"},
             )
             return
         if content:  # plain assistant text
@@ -623,8 +590,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             extra["name"] = m["name"]
         meta: dict[str, str] = {}
         if isinstance(content, (list, dict)):
-            m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-            meta["raw_msg"] = _raw(m2)
+            meta["raw_msg"] = _raw(m)
             meta["provider_native"] = "openai"
         # v0.9: curatable either way - a dropped result's call is answered
         # by the emitter's archived placeholder, so pairing stays valid
@@ -650,13 +616,12 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         # dropped - when it leaves the window, so tool_use pairing holds.
         # Before v0.9 it was a pinned user turn: Anthropic-native agent
         # loops got 0% savings and grew past any budget.
-        m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
         ap._add(  # noqa: SLF001
-            _extract_text(m2.get("content")) or "(empty tool result)",
+            _extract_text(m.get("content")) or "(empty tool result)",
             SPAN_TOOL_RESULT,
             pinned=False,
             extra_tokens=_eng.IMAGE_TOKENS * _count_images(content),
-            meta={"raw_msg": _raw(m2), "cleared_raw": _cleared_raw(m2),
+            meta={"raw_msg": _raw(m), "cleared_raw": _cleared_raw(m),
                   "provider_native": "anthropic"},
         )
         return
@@ -668,8 +633,7 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         # round-trip verbatim but are curatable - they used to be pinned
         # forever, so OpenAI content-part and Anthropic block transcripts
         # could never shrink.
-        m2 = _mask_native_message(m, ap, ap._counter + 1)  # noqa: SLF001
-        meta["raw_msg"] = _raw(m2)
+        meta["raw_msg"] = _raw(m)
         meta["provider_native"] = "anthropic"
     if text:
         # B1/D2: look for rules in user turns only; keep the user role; cap

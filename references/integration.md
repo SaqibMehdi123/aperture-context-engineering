@@ -338,8 +338,8 @@ resp = client.messages.create(
 messages.append({"role": "assistant", "content": resp.content})
 ```
 
-What happens to the blocks: assistant turns with `tool_use` stay (oversized
-string inputs are masked, originals archived); their `tool_result` turns
+What happens to the blocks: assistant turns with `tool_use` stay (long
+string inputs are shortened once their result was cleared, originals archived); their `tool_result` turns
 are curatable and, when they leave the window, are cleared in place - the
 `tool_result` block keeps its `tool_use_id`, its content becomes
 `[tool result cleared ...; archived and searchable via archive_search]`.
