@@ -14,6 +14,7 @@ the window immediately before each model call.
 - Pattern 5: multi-agent / subagent handoffs
 - Pattern 6: Anthropic-native Messages API (and when to use the provider's own context editing)
 - Pattern 7: Gemini, Responses API, Bedrock Converse
+- Pattern 8: OpenAI Agents SDK
 - Setting the budget: allocation guidance
 - Cache-friendliness checklist
 - The retrieval-retry protocol (when the model DOES admit ignorance)
@@ -392,6 +393,39 @@ the live API, 2026-12-13). `wrap_openai` and `curate_messages` keep tool
 calls byte-identical, signature included (`tests/test_gemini_signatures.py`);
 keep it in your own loop too (`tool_call.model_dump()`, not a dict rebuilt
 from id/name/arguments). The endpoint also rejects `seed`.
+
+## Pattern 8: OpenAI Agents SDK
+
+```python
+from agents import Agent, RunConfig, Runner
+from aperture_lite import openai_agents_filter
+
+curate = openai_agents_filter(token_budget=24_000, taint_all_tool_output=True)
+agent = Agent(name="Ops", tools=[read_logs, curate.archive_tool()])
+result = await Runner.run(agent, "Audit the logs.", session=session,
+                          run_config=RunConfig(call_model_input_filter=curate))
+curate.last_report.savings_frac        # observability for the last call
+```
+
+How the filter behaves:
+
+- It runs before every model call. Sessions and run results keep the full
+  history.
+- Instructions and the agent's tools count against the budget and are sent
+  unchanged. Tools of MCP servers and handoffs are not visible to a filter:
+  pass their definitions as `openai_agents_filter(tools=...)` to count them.
+- `curate.archive_tool()` is optional. It lets the model search what was
+  removed, within the room the budget has left.
+- Use one filter per conversation or user. Agents used as tools
+  (`agent.as_tool()`) inherit the run config; each gets a history of its own.
+- With `conversation_id` or `previous_response_id`, OpenAI keeps the history
+  and the SDK sends only new items. Tool results then go out as they are,
+  and nothing is saved: let the SDK keep the history if you want curation.
+- The SDK's own `ToolOutputTrimmer` shortens old tool outputs and keeps no
+  copy. Use one or the other: a run takes a single filter.
+
+Tested with `openai-agents` 0.28 and a scripted model
+(`tests/test_openai_agents.py`), not with a live one.
 
 ## Setting the budget: allocation guidance
 

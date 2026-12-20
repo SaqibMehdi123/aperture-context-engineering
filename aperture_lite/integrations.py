@@ -40,17 +40,18 @@ incremental speed-up - wrap one client per conversation, or pass your own
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import json
 from typing import Any, Callable, Generator
 
-from aperture_lite.adapters import CurationReport, MessageCurator
+from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest
 from aperture_lite.emit import _sys_text, split_system
 from aperture_lite.engine import estimate_tokens
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 
 __all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook",
-           "aperture_middleware"]
+           "aperture_middleware", "openai_agents_filter"]
 
 
 class ApertureHandle:
@@ -537,6 +538,87 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, tools: Any = None, **op
     else:
         hook.__annotations__ = {**hook.__annotations__, "config": RunnableConfig}
     return hook
+
+
+# -- OpenAI Agents SDK ---------------------------------------------------------
+def _agent_tools(tools: Any) -> list[Any]:
+    """Agents SDK tools -> about what is sent for them, for counting."""
+    return [t if isinstance(t, dict) else
+            {"name": getattr(t, "name", ""), "description": getattr(t, "description", ""),
+             "parameters": getattr(t, "params_json_schema", None)}
+            for t in tools or [] if getattr(t, "is_enabled", True) is not False]
+
+
+def _is_whole_history(items: list[Any]) -> bool:
+    """False when an output's call is missing: OpenAI keeps the history then
+    (`conversation_id`, `previous_response_id`) and gets only what is new."""
+    calls = {_get(i, "call_id") for i in items if not str(_get(i, "type")).endswith("_output")}
+    return all(_get(i, "call_id") in calls for i in items
+               if str(_get(i, "type")).endswith("_output") and _get(i, "call_id"))
+
+
+class OpenAIAgentsFilter:
+    """See `openai_agents_filter`."""
+
+    def __init__(self, options: dict[str, Any], tools: Any = None, max_histories: int = 64) -> None:
+        self._options, self._extra, self._max = options, _agent_tools(tools), max_histories
+        # one per history, by its first item: agents used as tools run through
+        # the same filter, between two calls of the agent that uses them
+        self.curators: dict[str, MessageCurator] = {}
+        self.last_report: CurationReport | None = None
+
+    def __call__(self, data: Any) -> Any:
+        sent, items = data.model_data, list(data.model_data.input or [])
+        if not items or not _is_whole_history(items):
+            return sent
+        key = _msg_digest(items[0])
+        curator = self.curators.pop(key, None) or _thread_curator(key, self._options)
+        self.curators[key] = curator  # newest last
+        if len(self.curators) > self._max:
+            self.curators.pop(next(iter(self.curators)))
+        beside = [*_agent_tools(getattr(data.agent, "tools", None)), *self._extra]
+        if isinstance(sent.instructions, str) and sent.instructions:
+            beside.append(sent.instructions)
+        curated, self.last_report = curator.curate(items, tools=beside)
+        # the SDK follows its items by identity: hand back its own objects
+        own = dict(zip(curator._digests, items))  # noqa: SLF001 - empty after a failure
+        return dataclasses.replace(sent, input=[own.get(_msg_digest(c), c) for c in curated])
+
+    def archive_tool(self) -> Any:
+        """An `archive_search` tool for the agent: `Agent(tools=[..., f.archive_tool()])`."""
+        from agents import FunctionTool
+
+        async def search(context: Any, arguments: str) -> str:
+            first = (getattr(context, "turn_input", None) or [None])[0]
+            curator = self.curators.get(_msg_digest(first))
+            if curator is None:
+                return "Nothing has been archived for this conversation."
+            return ApertureHandle(curator)._search(arguments, None)
+
+        fn = ARCHIVE_SEARCH_TOOL["function"]
+        return FunctionTool(name=fn["name"], description=fn["description"], params_json_schema=fn["parameters"],
+                            on_invoke_tool=search, strict_json_schema=False)
+
+
+def openai_agents_filter(*, tools: Any = None, max_histories: int = 64, **options: Any) -> OpenAIAgentsFilter:
+    """A `call_model_input_filter` for the OpenAI Agents SDK: curates what the
+    model sees before every model call of a run.
+
+        from agents import Agent, RunConfig, Runner
+        from aperture_lite import openai_agents_filter
+
+        curate = openai_agents_filter(token_budget=24_000, taint_all_tool_output=True)
+        agent = Agent(name="Ops", tools=[..., curate.archive_tool()])   # the tool is optional
+        await Runner.run(agent, "...", run_config=RunConfig(call_model_input_filter=curate))
+        curate.last_report.savings_frac
+
+    Use one filter per conversation or user. Sessions and run results keep the
+    full history. Instructions and the agent's tools are counted against the
+    budget and sent unchanged. Tools of MCP servers and handoffs are not
+    visible here: pass their definitions as `tools=` to count them. When OpenAI
+    keeps the history (`conversation_id`, `previous_response_id`), tool results
+    are sent as they are: there is no history to curate."""
+    return OpenAIAgentsFilter(options, tools, max_histories)
 
 
 # -- LangChain v1 (create_agent) ---------------------------------------------
