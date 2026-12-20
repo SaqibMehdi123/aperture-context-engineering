@@ -83,6 +83,12 @@ FAMILIES = (
     "multilingual_hi",
     "multilingual_ur",
     "multilingual_fa",
+    "words_zh",
+    "words_es",
+    "words_ar",
+    "words_hi",
+    "words_ur",
+    "words_fa",
 )
 FAMILY_BUDGET = {
     "needle_qa": 2000,
@@ -99,6 +105,12 @@ FAMILY_BUDGET = {
     "multilingual_hi": 1200,
     "multilingual_ur": 1200,
     "multilingual_fa": 1200,
+    "words_zh": 1200,
+    "words_es": 1200,
+    "words_ar": 1200,
+    "words_hi": 1200,
+    "words_ur": 1200,
+    "words_fa": 1200,
 }
 
 _NATO = (
@@ -159,6 +171,8 @@ SYS = {
     "multilingual_fa": "تو دستیار دقیقی هستی. فقط عدد را با رقم‌های لاتین بنویس.",
 }
 
+SYS.update({f"words_{lang}": SYS[f"multilingual_{lang}"] for lang in ("zh", "es", "ar", "hi", "ur", "fa")})
+
 # Needle families (identical grading: exact word-bound value)
 NEEDLE_FAMILIES = (
     "needle_qa",
@@ -168,6 +182,12 @@ NEEDLE_FAMILIES = (
     "multilingual_hi",
     "multilingual_ur",
     "multilingual_fa",
+    "words_zh",
+    "words_es",
+    "words_ar",
+    "words_hi",
+    "words_ur",
+    "words_fa",
 )
 
 # CJK filler vocabulary for the multilingual family: common words that make
@@ -263,6 +283,45 @@ _ML_TEXT = {
     },
 }
 
+# The words_* families: the same task, but the four facts are told apart by a
+# name instead of a number, sit in tool outputs, and the question has no digit.
+# Only a search that can read the language finds the right one. Spanish is
+# asked without accents and Persian with Arabic letters, as people type them.
+_WORDS_TEXT = {
+    "words_zh": {
+        "names": ("图书馆", "幼儿园", "火车站", "医院"),
+        "fact": "{n}保险箱的密码是{a}。",
+        "question": "{n}保险箱的密码是什么？",
+    },
+    "words_es": {
+        "names": ("almacén", "jardín", "balcón", "salón"),
+        "fact": "Código para abrir la bóveda, {n}: {a}.",
+        "question": "¿Cual es el codigo de la boveda del {n}?",
+        "typed": ("éíó", "eio"),
+    },
+    "words_ar": {
+        "names": ("المكتبة", "المستشفى", "المطبخ", "الحديقة"),
+        "fact": "رمز خزنة {n} هو {a}.",
+        "question": "ما رمز خزنة {n}؟",
+    },
+    "words_hi": {
+        "names": ("पुस्तकालय", "अस्पताल", "रसोईघर", "विद्यालय"),
+        "fact": "{n} की तिजोरी का कोड {a} है।",
+        "question": "{n} की तिजोरी का कोड क्या है?",
+    },
+    "words_ur": {
+        "names": ("لائبریری", "ہسپتال", "مدرسے", "گودام"),
+        "fact": "{n} کی تجوری کا کوڈ {a} ہے۔",
+        "question": "{n} کی تجوری کا کوڈ کیا ہے؟",
+    },
+    "words_fa": {
+        "names": ("کتابخانه", "بیمارستان", "پارکینگ", "نمایشگاه"),
+        "fact": "رمز گاوصندوق {n} عدد {a} است.",
+        "question": "رمز گاوصندوق {n} چیست؟",
+        "typed": ("کی", "كي"),
+    },
+}
+
 # asked-question extraction + fact-signature check per needle family
 _ML_ASKED = {
     "needle_qa": (re.compile(r"Question: (.+?) Answer with the exact value only\."), "en"),
@@ -307,6 +366,7 @@ class TaskPlan:
     turns: tuple[tuple[str, str], ...]
     question: str
     expected: str
+    evidence: str = ""  # the sentence that holds the answer (words_* families)
 
 
 def build_task(family: str, seed: int) -> TaskPlan:
@@ -427,6 +487,35 @@ def build_task(family: str, seed: int) -> TaskPlan:
             expected=facts[j][1],
         )
 
+    if family in _WORDS_TEXT:
+        w, base = _WORDS_TEXT[family], "multilingual_" + family[-2:]
+        t = _ML_TEXT[base]
+
+        def logs(chars: int, n: int) -> str:
+            if base == "multilingual_zh":
+                return make_cjk_filler(chars, seed * 31 + n)
+            return make_script_filler(t["pool"], chars, seed * 31 + n, t["tag"])
+
+        facts = [(n, str(rng.randint(1000, 9999))) for n in w["names"]]
+        j = rng.randint(0, 3)
+        turns = [("user", t["log_prompt"])]
+        for i, (n, a) in enumerate(facts):
+            turns.append(("tool", f"{logs(t['chars'] // 4, 100 + i)}\n{w['fact'].format(n=n, a=a)}"))
+            turns.append(("user", t["log_prompt"]))
+        for i in range(6):
+            turns.append(("tool", logs(t["chars"], i)))
+            turns.append(("user", t["log_prompt"]))
+        name, code = facts[j]
+        asked = w["question"].format(n=name)
+        if "typed" in w:
+            asked = asked.translate(str.maketrans(*w["typed"]))
+        return TaskPlan(
+            turns=tuple(turns),
+            question=_final_question(base, asked),
+            expected=code,
+            evidence=w["fact"].format(n=name, a=code),
+        )
+
     raise ValueError(f"unknown family {family!r}")
 
 
@@ -458,6 +547,8 @@ class RealisticModel:
         self.seed = seed
 
     def _needle_fact_present(self, ctx: str) -> bool:
+        if self.plan.evidence:
+            return self.plan.evidence in ctx
         if self.family in _ML_ASKED:
             asked_re, lang = _ML_ASKED[self.family]
             m = asked_re.search(self.plan.question)

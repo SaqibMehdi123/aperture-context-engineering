@@ -92,11 +92,11 @@ cheapest with the full history, and the docs say so.
 | Cost and cache | append-only window, cache-hit accounting, `cost_estimate()`, token calibration | `engine.py` |
 | Languages | token estimates and search for Latin, CJK, Arabic, Devanagari, Cyrillic, Greek and Hebrew scripts | `engine.py`, `archive.py` |
 | Command line | `aperture audit`, `aperture validate`, `aperture version` | `cli.py`, `audit.py` |
-| Evidence | unit tests, an 11-family deterministic eval in 7 languages, a workflow eval, live benchmarks, an agent loop | `tests/`, `scripts/`, `bench/`, `results/` |
+| Evidence | unit tests, a 17-family deterministic eval in 7 languages, a workflow eval, live benchmarks, an agent loop | `tests/`, `scripts/`, `bench/`, `results/` |
 
 ### What the evidence supports
 
-- **Deterministic eval:** 1.00 success on all 11 families at 34-72% token
+- **Deterministic eval:** 1.00 success on all 17 families at 34-72% token
   savings, where naive truncation scores 0.00. The models are stubs, so this
   proves the mechanism, not real-model quality.
 - **Real models:** on Gemini 3.5 Flash-Lite, one 45-batch session used 89%
@@ -150,7 +150,7 @@ one:
 |---|---|---|
 | 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
 | 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
-| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | exact words only |
+| 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Word forms and paraphrases: no |
 | 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first three |
 | 5 | The archive can be stored outside memory, with expiry and deletion | in memory, plus whole-session checkpoints |
 | 6 | Results are published for at least three large models with repeated runs, plus one public benchmark | single sessions |
@@ -166,8 +166,7 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules, and gap 4 is fixed. The appendix reproduces 5-6 and
-shows 1-4 fixed.
+plainly stated rules, and gaps 4-6 are fixed. The appendix shows each one.
 
 | # | Gap | What happens | Workaround today |
 |---|---|---|---|
@@ -176,8 +175,8 @@ shows 1-4 fixed.
 | 3 | ~~Changed rules go stale~~ **Fixed** | the old rule and the change are both kept, in order | - |
 | 1b | **Loosely phrased rules are not recognised**, in every language. **Fixed for short messages** | detection finds 23 of 64 everyday phrasings it was not tuned on (`python tests/rule_phrases.py`). Short user messages are now kept whatever they say, so all 64 survive. A loose rule inside a message over 60 tokens is still lost | use the system prompt, `constraints()`, or a `constraint_detector` |
 | 4 | ~~Tool definitions are not counted~~ **Fixed** | the wrappers and the LangChain middleware count them; other entry points take `tools=`. `report.tool_tokens` shows the estimate | - |
-| 5 | **Text is not normalized** | once a fact has left the window, a question whose key words use Arabic letter forms misses it when it was written with Persian ones (it still works if enough other words match). Persian digits asked for in Latin digits are missed too | none |
-| 6 | **The multilingual eval does not test language search** | every language family still passes with an ASCII-only tokenizer, because the numbered question alone triggers recall. Unit tests do cover word search in four languages | none |
+| 5 | ~~Text is not normalized~~ **Fixed** | search compares folded text (accents, Arabic and Persian letters, digits). The original is stored and sent. Simplified and traditional Chinese are still different words, and so are Persian words written with and without a half-space | - |
+| 6 | ~~The multilingual eval does not test language search~~ **Fixed** | six `words_*` families have no number in the question, and all fail with an ASCII-only tokenizer. The older `multilingual_*` families still pass with one | - |
 | 7 | **Paraphrases are not recalled** (known, #9) | "Who signed off on giving the money back?" does not find "approved the refund" | give the model `archive_search` |
 | 8 | **Wrappers do not add `archive_search`** | one-line users get automatic recall only | call `bind_tools` and handle the tool |
 | 9 | **The archive has no expiry, deletion or external storage** | it holds the full transcript in memory | manage the checkpoint yourself |
@@ -228,8 +227,8 @@ then get smarter.
 | **Done.** Rule changes: when a newer user turn touches a pinned rule, keep both in order. Never let tool output do this | New (gap 3) | the model sees the old rule and the change |
 | **Done.** Keep short user turns by default, within a share of the budget | New (gap 1b) | loosely phrased rules survive; input tokens on the eval rose 1.6% |
 | **Done.** Count tool definitions in the budget and the report | New (gap 4) | `over_budget` is correct with many tools |
-| Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
-| Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |
+| **Done.** Text normalization: Unicode forms, Arabic and Persian letters, digits | New (gap 5) | variant spellings are recalled; original text is sent unchanged |
+| **Done.** Eval families with no numeric hint, so each language tests its own search | New (gap 6); extends #10 | they fail with an ASCII-only tokenizer |
 | Token-counter recipes for tiktoken, Anthropic and Gemini | Planned (#6) | three tested recipes |
 | Live results from real models | Planned (#4) | repeated runs on at least one large model |
 
@@ -406,19 +405,20 @@ print("Tool tokens", estimate_tokens(str(tools)), "over_budget", client.aperture
 # that is turned off here to test the archive search itself
 key = "کلید یدکی مرکزی داخل گاوصندوق است"
 print("Same letters", survives([key], key, question="کلید یدکی مرکزی کجاست؟", user_turn_share=0))      # True
-print("Arabic letters", survives([key], key, question="كليد يدكي مركزي كجاست؟", user_turn_share=0))    # False
+print("Arabic letters", survives([key], key, question="كليد يدكي مركزي كجاست؟", user_turn_share=0))    # True (False in 0.13.1)
 order = "سفارش ۴۵۱۲۸۷ به تهران ارسال شد"
-print("Persian digits", survives([order], order, question="What happened with 451287?", user_turn_share=0))  # False
+print("Persian digits", survives([order], order, question="What happened with 451287?", user_turn_share=0))  # True (False in 0.13.1)
 
-# Gap 6: the language families pass without any language-aware search
+# Gap 6: without language-aware search, the numbered families still pass
+# and the words_* families fail
 import re
 import aperture_lite.archive as archive
 import aperture_lite.engine as engine
 from scripts import run_eval as ev
 
 archive.tokenize = engine.tokenize = lambda text: set(re.findall(r"[a-z0-9]+", text.lower()))
-for family in [f for f in ev.FAMILIES if f.startswith("multilingual_")]:
+for family in [f for f in ev.FAMILIES if f.startswith(("multilingual_", "words_"))]:
     plan = ev.build_task(family, 0)
     result = ev.run_task(ev.ApertureArm(family, 0), family, plan, ev.RealisticModel(family, plan, 0))
-    print(family, result["success"])                                                # True for all six
+    print(family, result["success"])                              # multilingual_*: True, words_*: False
 ```

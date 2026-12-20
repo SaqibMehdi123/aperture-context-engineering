@@ -58,6 +58,28 @@
   because the tools take part of `token_budget`. The messages always get at
   least a quarter of it. The count is an estimate and a lower bound.
 
+### Search ignores spelling variants
+
+- Archive search and re-admission compare folded text: accents, Arabic and
+  Persian letter variants, and digits of any script. A fact written with
+  Persian letters is found by a question typed with Arabic ones, "boveda"
+  finds "bóveda", and 451287 finds ۴۵۱۲۸۷. The text itself is stored and sent
+  unchanged.
+- Numbers written directly next to Chinese, Japanese or Arabic letters are now
+  recognised as references.
+- **Behaviour change:** `tokenize()` returns folded tokens ("boveda", not
+  "bóveda").
+
+### The eval tests language search
+
+- Six new families, `words_zh/es/ar/hi/ur/fa`, ask for a fact by name, with no
+  number in the question. The `multilingual_*` families pass even with an
+  ASCII-only tokenizer; these fail with one.
+- **Measured:** Aperture scores 1.00 on all 17 families with no `FAIL` rows,
+  at 34-72% savings. Input tokens on the 11 older families rise 0.3%.
+- `bench/live_bench.py` runs all families by default, so a default run on a
+  real model now makes about 55% more paid calls. Choose with `--families`.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five
