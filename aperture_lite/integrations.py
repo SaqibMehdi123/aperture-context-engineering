@@ -43,15 +43,17 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import json
-from typing import Any, Callable, Generator
+import logging
+from typing import Any, Callable, Generator, Iterator
 
 from aperture_lite.adapters import CurationReport, MessageCurator, _msg_digest
 from aperture_lite.emit import _sys_text, split_system
-from aperture_lite.engine import estimate_tokens
+from aperture_lite import engine
+from aperture_lite.engine import SPAN_TOOL_RESULT, Curator, Span, estimate_tokens
 from aperture_lite.tools import ARCHIVE_SEARCH_TOOL, anthropic_tool_schema, bind_tools
 
 __all__ = ["wrap_openai", "wrap_anthropic", "ApertureHandle", "langgraph_pre_model_hook",
-           "aperture_middleware", "openai_agents_filter"]
+           "aperture_middleware", "openai_agents_filter", "claude_agent_archive"]
 
 
 class ApertureHandle:
@@ -619,6 +621,144 @@ def openai_agents_filter(*, tools: Any = None, max_histories: int = 64, **option
     keeps the history (`conversation_id`, `previous_response_id`), tool results
     are sent as they are: there is no history to curate."""
     return OpenAIAgentsFilter(options, tools, max_histories)
+
+
+# -- Claude Agent SDK ----------------------------------------------------------
+# images, and the file changes Claude Code reports beside a Bash result
+_NOT_TEXT = {"data", "blob", "base64", "bashEditDiff"}
+
+
+def _texts(value: Any) -> Iterator[str]:
+    """Every text in a tool result."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if k not in _NOT_TEXT:
+                yield from _texts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _texts(v)
+
+
+def _map_texts(value: Any, change: Callable[[str], str]) -> Any:
+    """The same result with every text changed; its shape stays."""
+    if isinstance(value, str):
+        return change(value)
+    if isinstance(value, dict):
+        return {k: v if k in _NOT_TEXT else _map_texts(v, change) for k, v in value.items()}
+    return [_map_texts(v, change) for v in value] if isinstance(value, list) else value
+
+
+class ClaudeAgentArchive:
+    """See `claude_agent_archive`."""
+
+    def __init__(self, max_result_tokens: int, matcher: str, options: dict[str, Any]) -> None:
+        if getattr(options.get("archive"), "persistent", False) and "session_id" not in options:
+            raise ValueError("pass session_id= with a persistent archive, one per conversation")
+        self.max_result_tokens, self.matcher = max_result_tokens, matcher
+        self.curator = Curator(**options)  # its archive and search; the CLI owns the history
+        self.shortened = self.tokens_removed = 0
+        known = (r.span_id for r in self.curator.archive.rows(self.curator.session_id))
+        self._last_id = max((int(i[1:]) for i in known if i[1:].isdigit()), default=0)
+
+    async def shorten(self, hook_input: Any, tool_use_id: Any = None, context: Any = None) -> dict[str, Any]:
+        """The PostToolUse callback."""
+        try:
+            result = hook_input["tool_response"]
+            if hook_input["tool_name"].endswith("archive_search") or _get(result, "isImage"):
+                return {}
+            shorter = self._shorten(result)
+        except Exception as exc:  # noqa: BLE001 - Claude then gets the result as it is
+            logging.getLogger("aperture_lite").warning("a tool result was not shortened (%s)", type(exc).__name__)
+            return {}
+        if shorter is None:
+            return {}
+        return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": shorter}}
+
+    def _shorten(self, result: Any) -> Any:
+        sizes = sorted(engine.estimate_tokens(t) for t in _texts(result))
+        if sum(sizes) <= self.max_result_tokens:
+            return None
+        # short texts stay whole; the long ones share what is left
+        room, cap = self.max_result_tokens, 0
+        for k, size in enumerate(sizes):
+            cap = room // (len(sizes) - k)
+            if size > cap:
+                break
+            room -= size
+        cap = max(cap, 200)
+        removed = 0
+
+        def change(text: str) -> str:
+            nonlocal removed
+            tokens = engine.estimate_tokens(text)
+            if tokens <= cap:
+                return text
+            span_id = f"s{self._last_id + 1:05d}"
+            short = engine._elided_text(
+                text, cap // 2, cap // 4, keep_error_tokens=cap // 5,
+                marker='[... {n} chars left out; archive_search with the query "' + span_id + '" returns them ...]')
+            if short is None or engine.estimate_tokens(short) >= tokens:
+                return text
+            self._last_id += 1
+            self.curator.archive.put(self.curator.session_id, Span(span_id, SPAN_TOOL_RESULT, text),
+                                     "shortened on arrival", self._last_id)
+            removed += tokens - engine.estimate_tokens(short)
+            return short
+
+        shorter = _map_texts(result, change)
+        if not removed:
+            return None
+        self.shortened += 1
+        self.tokens_removed += removed
+        return shorter
+
+    def hook(self) -> Any:
+        """For `ClaudeAgentOptions(hooks={"PostToolUse": [a.hook()]})`."""
+        from claude_agent_sdk import HookMatcher
+
+        return HookMatcher(matcher=self.matcher, hooks=[self.shorten])
+
+    def server(self) -> Any:
+        """For `ClaudeAgentOptions(mcp_servers={"aperture": a.server()})`."""
+        from claude_agent_sdk import create_sdk_mcp_server, tool
+
+        search = bind_tools(self.curator)[1]
+        fn = ARCHIVE_SEARCH_TOOL["function"]
+
+        @tool(fn["name"], fn["description"], fn["parameters"])
+        async def archive_search(args: dict[str, Any]) -> dict[str, Any]:
+            return {"content": [{"type": "text", "text": search(fn["name"], args, max_tokens=self.max_result_tokens)}]}
+
+        return create_sdk_mcp_server("aperture", tools=[archive_search])
+
+
+def claude_agent_archive(*, max_result_tokens: int = 4_000,
+                         matcher: str = "^(Bash|PowerShell|Grep|WebFetch|WebSearch|mcp__.*)$",
+                         **options: Any) -> ClaudeAgentArchive:
+    """For the Claude Agent SDK: shortens large tool results before Claude
+    sees them, archives the originals, and lets Claude search them.
+
+        from claude_agent_sdk import ClaudeAgentOptions
+        from aperture_lite import claude_agent_archive
+
+        archive = claude_agent_archive(max_result_tokens=4_000)
+        options = ClaudeAgentOptions(
+            hooks={"PostToolUse": [archive.hook()]},
+            mcp_servers={"aperture": archive.server()},
+            allowed_tools=["mcp__aperture__archive_search"],
+        )
+        archive.tokens_removed
+
+    The SDK has no hook that changes the conversation, so this works on new
+    results only, and the history is left to Claude Code's own compaction. A
+    result over `max_result_tokens` keeps its start, error lines and end, in
+    the same shape. Images stay as they are. File reads are not in `matcher`:
+    Claude edits files from what it read. Use one object per conversation, with
+    both the hook and the server; `options` are Curator arguments (`archive`,
+    `session_id`, `retriever`, `taint_all_tool_output`)."""
+    return ClaudeAgentArchive(max_result_tokens, matcher, options)
 
 
 # -- LangChain v1 (create_agent) ---------------------------------------------

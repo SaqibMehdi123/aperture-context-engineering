@@ -47,7 +47,7 @@ jobs:
           python -m aperture_lite version
 
   integrations:
-    name: framework integrations (LangChain v1, LangGraph, OpenAI Agents SDK)
+    name: framework integrations (LangChain v1, LangGraph, agent SDKs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,10 +55,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install with the frameworks
-        run: python -m pip install -e ".[dev]" "langchain>=1.0,<2" "langgraph>=1.0,<2" "openai>=1.40" "openai-agents>=0.28,<1"
+        run: python -m pip install -e ".[dev]" "langchain>=1.0,<2" "langgraph>=1.0,<2" "openai>=1.40" "openai-agents>=0.28,<1" "claude-agent-sdk>=0.2,<1"
       - name: Framework tests must run, not skip
         run: |
-          python -m pytest -q -rs tests/test_v011.py tests/test_v012.py tests/test_openai_agents.py | tee it.txt
+          python -m pytest -q -rs tests/test_v011.py tests/test_v012.py tests/test_openai_agents.py tests/test_claude_agent.py | tee it.txt
           if grep -q SKIPPED it.txt; then echo "framework tests were skipped"; exit 1; fi
       - name: Agent-loop harness (offline smoke against a stub server)
         run: python bench/agent_loop.py --self-test

@@ -34,6 +34,7 @@ first; open the `references/` files only when a step points there.
 | LangChain v1 `create_agent` | Mode 1, one line: `middleware=[aperture_middleware(token_budget=...)]` (Pattern 4 in `references/integration.md`) |
 | LangGraph `create_react_agent` (deprecated) | Mode 1, one line: `pre_model_hook=langgraph_pre_model_hook(token_budget=...)` (Pattern 4) |
 | OpenAI Agents SDK | Mode 1, one line: `RunConfig(call_model_input_filter=openai_agents_filter(token_budget=...))` (Pattern 8) |
+| Claude Agent SDK | `claude_agent_archive()`: its hook shortens large tool results, its server lets Claude search the originals (Pattern 9) |
 | You own the loop and want probes, ledger, checkpoints | Mode 2 - `Curator` |
 | The model should fetch old evidence itself | Mode 3 - `archive_search` tool (combine with 1 or 2) |
 | Short sessions, strong prompt caching, nothing overflows | Probably nothing: full history is often cheapest (measure with `cost_estimate()`) |
@@ -61,7 +62,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 646 tests
+python -m pytest tests/ -q            # 661 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```

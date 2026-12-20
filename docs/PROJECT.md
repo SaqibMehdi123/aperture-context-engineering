@@ -152,7 +152,7 @@ one:
 | 1 | Stated rules survive compaction in every eval language, inside long messages, and when the user changes them | plainly stated rules and short messages: yes. Loosely worded rules inside long messages are often missed |
 | 2 | The budget covers everything sent, including tool definitions | yes, as an estimate. Costs a provider adds on its side (built-in tools) are not visible |
 | 3 | Recall works across spelling variants, word forms and digits, with an optional embedding search for paraphrases | spelling variants and digits: yes. Paraphrases: with an optional embedding function. Word forms: no |
-| 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | the first four |
+| 4 | Adapters exist for OpenAI, Anthropic, LangChain, the OpenAI Agents SDK and the Claude Agent SDK | yes. In the Claude Agent SDK only tool results can be changed, not the history |
 | 5 | The archive can be stored outside memory, with expiry and deletion | yes: `SQLiteArchive`, `max_age`, `delete()` |
 | 6 | Results are published for at least three large models with repeated runs, plus one public benchmark | single sessions |
 | 7 | The public API is documented and stable, with a deprecation policy | not stated |
@@ -243,7 +243,7 @@ then get smarter.
 |---|---|---|
 | **Done.** Pluggable retriever with optional embeddings | Planned (#9) | keep keyword search as the default and *add* embeddings. In one team's small test, dense search found 0% of buried facts at 400K tokens and keyword search found 100% [15]. Checkpoints must still restore |
 | **Done.** OpenAI Agents SDK adapter: `openai_agents_filter` | Planned (#8) | nothing to curate when OpenAI keeps the history; tools of MCP servers are not counted unless passed in |
-| Claude Agent SDK adapter | Planned (#8) | its hooks page lists none that rewrites the message list. The realistic route is `PostToolUse` with `updatedToolOutput`: shorten and archive large results as they arrive |
+| **Done, for tool results.** Claude Agent SDK adapter: `claude_agent_archive` | Planned (#8) | no hook rewrites the message list, so it shortens and archives large results as they arrive (`PostToolUse` with `updatedToolOutput`). The history is left to Claude Code |
 | LlamaIndex adapter | Planned | thin and duck-typed |
 | Curate once per turn, not per retry | Planned | add one retry at a lower budget on a context-overflow error (New) |
 | More provider shapes and eval languages | Planned (#10) | scripts not yet covered are the most useful |
