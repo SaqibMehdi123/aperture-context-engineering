@@ -50,6 +50,8 @@ r = client.aperture.last_report     # savings_frac, over_budget, failed_open, er
   blocks are preserved. Its text is counted against the budget, and
   `last_report.over_budget` tells you when the system prompt alone leaves
   no room.
+- `tools=` is counted too (`last_report.tool_tokens`), as are the Responses
+  API's `instructions=`. Both are sent exactly as you passed them.
 - Each wrapper owns one `MessageCurator`, which is incremental when the
   history only grows. Use one wrapped client per conversation, or call
   `client.aperture.use(MessageCurator(...))` to switch.
@@ -236,6 +238,8 @@ hook.curator_for("t1")                 # the thread's MessageCurator
 
 How the hook behaves:
 
+- It never sees the agent's tools. Pass `langgraph_pre_model_hook(...,
+  tools=tools)` to count them in the budget.
 - It returns `{"llm_input_messages": curated}`, so the graph's stored history
   is never rewritten. Only the model's view of each call is curated.
 - It keeps one incremental `MessageCurator` per `thread_id`, capped by
@@ -304,12 +308,12 @@ from aperture_lite import MessageCurator, split_system
 
 mc = MessageCurator(token_budget=24_000, taint_all_tool_output=True)
 
-curated, report = mc.curate(messages)        # messages in Anthropic block shape
+curated, report = mc.curate(messages, tools=TOOLS)   # Anthropic block shape; tools count in the budget
 system, turns = split_system(curated)
 resp = client.messages.create(
     model=MODEL, max_tokens=2048,
     system=system or anthropic.NOT_GIVEN,
-    messages=turns,
+    messages=turns, tools=TOOLS,
 )
 messages.append({"role": "assistant", "content": resp.content})
 ```

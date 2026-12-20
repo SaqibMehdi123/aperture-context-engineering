@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 329 tests
+python -m pytest tests/ -q            # 343 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -90,17 +90,17 @@ mc = MessageCurator(                     # one per conversation
     protect_substrings=["refund policy"],# pins USER turns containing these
     taint_all_tool_output=True,          # delimit every tool output as data (recommended)
 )
-curated, report = mc.curate(messages)    # call before EVERY model call; O(new msgs)
+curated, report = mc.curate(messages, tools=TOOLS)   # before EVERY model call; O(new msgs)
 
 # OpenAI / compatible:
-client.chat.completions.create(model=MODEL, messages=curated)
+client.chat.completions.create(model=MODEL, messages=curated, tools=TOOLS)
 # Anthropic: the API takes system= separately and rejects role="system" in messages
 system, turns = split_system(curated)
 client.messages.create(model=MODEL, system=system or anthropic.NOT_GIVEN, messages=turns, max_tokens=1024)
 
 if report.failed_open:                   # curation hit an error: original list returned
     log.warning("aperture failed open: %s", report.error)
-if report.over_budget:                   # pinned + pending content alone exceeds the budget
+if report.over_budget:                   # pinned + pending content (and tools) exceed the budget
     log.warning("context over budget")
 ```
 
@@ -241,9 +241,9 @@ outside the model. Details and recommended layering:
   budget has left; the excerpt keeps the segments with the matched
   references and says so. Raise the budget, or let the model call
   `archive_search` for the full text.
-- **`over_budget` / budget alerts** - pinned + pending content exceeds the
-  budget. Raise the budget or trim protected content; the runtime never
-  fails silently.
+- **`over_budget` / budget alerts** - pinned + pending content, plus the tool
+  definitions (`report.tool_tokens`), exceeds the budget. Raise the budget,
+  send fewer tools, or trim protected content.
 - **Costs rose** - compare `cost_estimate()` with your provider's cache
   multipliers; raise the budget/`compact_high` so compaction fires less.
 - **Provider rejected the payload** - Anthropic: use `split_system()`.

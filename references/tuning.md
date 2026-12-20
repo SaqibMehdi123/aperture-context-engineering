@@ -44,6 +44,24 @@ Adapter-only: `protect_substrings` (pin USER turns containing any of these,
 case-insensitive), `merge_system` (one leading system message),
 `fail_open` (return the original list on any error; default True).
 
+## Tool definitions
+
+Tool schemas are sent with every call, so they count against the budget. The
+client wrappers and the LangChain middleware read them from the request.
+Elsewhere, pass them: `mc.curate(messages, tools=tools)`,
+`curate_messages(..., tools=tools)`, `langgraph_pre_model_hook(tools=tools)`,
+or `ap.set_tools(tools)` on a `Curator`.
+
+- Every threshold below then works on what the tools leave of `token_budget`.
+  The messages always get at least a quarter of it, so a large tool set can
+  put the request over budget; `over_budget` says so.
+- `report.tool_tokens` shows the estimate. `input_tokens`, `output_tokens` and
+  `savings_frac` still cover messages only.
+- The number is a lower bound. Providers add their own tool instructions, and
+  built-in server tools cost more than their short definition.
+- Changing the tools between calls changes the room for messages and can
+  trigger a compaction.
+
 ## How compaction actually triggers
 
 Every `prepare()`:

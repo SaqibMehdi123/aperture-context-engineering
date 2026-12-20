@@ -23,7 +23,8 @@ What is wrapped: OpenAI `chat.completions.create` and `responses.create`
 (list inputs); Anthropic `messages.create` and `messages.stream`.
 Everything else is forwarded untouched. Anthropic's `system=` parameter is
 sent exactly as you passed it (cache_control blocks intact); its text is
-only counted against the budget.
+only counted against the budget. So are tool definitions (`tools=`) and the
+Responses API's `instructions=`.
 
 State: each wrapper owns one `MessageCurator`. Reusing one wrapped client
 for many interleaved conversations stays correct (a history that is not an
@@ -56,11 +57,23 @@ class ApertureHandle:
         """Switch to another conversation's MessageCurator."""
         self.curator = curator
 
-    def curate(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        curated, report = self.curator.curate(messages)
+    def curate(self, messages: list[dict[str, Any]], tools: Any = None) -> list[dict[str, Any]]:
+        curated, report = self.curator.curate(messages, tools=tools)
         self.last_report = report
         self.calls += 1
         return curated
+
+
+def _sent_beside(kwargs: dict[str, Any]) -> list[Any]:
+    """What a call sends next to its messages: tool definitions, legacy
+    `functions`, and Responses `instructions`. SDK sentinels are skipped."""
+    out: list[Any] = []
+    for key in ("tools", "functions"):
+        if isinstance(kwargs.get(key), (list, tuple)):
+            out.extend(kwargs[key])
+    if isinstance(kwargs.get("instructions"), str) and kwargs["instructions"]:
+        out.append(kwargs["instructions"])
+    return out
 
 
 class _Forward:
@@ -82,7 +95,7 @@ class _OpenAICompletions(_Forward):
     def create(self, *args: Any, **kwargs: Any) -> Any:
         msgs = kwargs.get("messages")
         if isinstance(msgs, list) and msgs:
-            kwargs["messages"] = self._handle.curate(msgs)
+            kwargs["messages"] = self._handle.curate(msgs, _sent_beside(kwargs))
         return self._target.create(*args, **kwargs)
 
 
@@ -96,7 +109,7 @@ class _OpenAIResponses(_Forward):
     def create(self, *args: Any, **kwargs: Any) -> Any:
         items = kwargs.get("input")
         if isinstance(items, list) and items:
-            kwargs["input"] = self._handle.curate(items)
+            kwargs["input"] = self._handle.curate(items, _sent_beside(kwargs))
         return self._target.create(*args, **kwargs)
 
 
@@ -135,7 +148,7 @@ class _AnthropicMessages(_Forward):
         # the system text is counted against the budget (it is always sent)
         # but never rewritten: the caller's `system=` goes out verbatim
         head = [{"role": "system", "content": sys_text}] if sys_text else []
-        _, turns = split_system(self._handle.curate(head + list(msgs)))
+        _, turns = split_system(self._handle.curate(head + list(msgs), _sent_beside(kwargs)))
         return {**kwargs, "messages": turns}
 
     def create(self, *args: Any, **kwargs: Any) -> Any:
@@ -198,6 +211,20 @@ def _lc_to_dict(message: Any) -> dict[str, Any]:
     return out
 
 
+def _lc_tools(tools: Any) -> list[Any]:
+    """LangChain tools (objects, functions or dicts) -> the schemas sent."""
+    out: list[Any] = []
+    for t in tools or []:
+        if not isinstance(t, dict):
+            try:
+                from langchain_core.utils.function_calling import convert_to_openai_tool
+                t = convert_to_openai_tool(t)
+            except Exception:  # noqa: BLE001 - an estimate must not break the call
+                t = {"name": getattr(t, "name", ""), "description": getattr(t, "description", "")}
+        out.append(t)
+    return out
+
+
 def _msg_key(d: dict[str, Any]) -> str:
     return json.dumps(d, sort_keys=True, ensure_ascii=False, default=str)
 
@@ -244,7 +271,7 @@ def _thread_id(config: Any) -> str:
     return str(tid) if tid else "default"
 
 
-def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Callable[..., dict[str, Any]]:
+def langgraph_pre_model_hook(*, max_threads: int = 1024, tools: Any = None, **options: Any) -> Callable[..., dict[str, Any]]:
     """A `pre_model_hook` for LangGraph's `create_react_agent` (or any node
     that feeds a model): curates the thread's messages before each model call.
 
@@ -259,13 +286,15 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Call
     Returns `{"llm_input_messages": curated}`, so the graph's stored history
     is never rewritten - only what the model sees this call is curated.
     One incremental `MessageCurator` per `thread_id` (`hook.curator_for(tid)`);
-    `options` are MessageCurator/Curator arguments. Tool calls and tool
+    `options` are MessageCurator/Curator arguments. The hook does not see the
+    agent's tools: pass `tools=` to count them in the budget. Tool calls and tool
     results keep their ids, so pairs stay valid. No langgraph/langchain
     import for duck-typed input, returned as OpenAI-style dicts. LangChain
     message objects come back as LangChain objects, the ones curation left
     unchanged exactly as they came, so provider fields such as Gemini thought
     signatures survive."""
     curators: dict[str, MessageCurator] = {}
+    schemas = _lc_tools(tools)
 
     def curator_for(thread_id: str = "default") -> MessageCurator:
         if thread_id not in curators:
@@ -279,7 +308,7 @@ def langgraph_pre_model_hook(*, max_threads: int = 1024, **options: Any) -> Call
         msgs = [_lc_to_dict(m) for m in (messages or [])]
         if not msgs:
             return {"llm_input_messages": msgs}
-        curated, report = curator_for(_thread_id(config)).curate(msgs)
+        curated, report = curator_for(_thread_id(config)).curate(msgs, tools=schemas)
         hook.last_report = report  # type: ignore[attr-defined]
         originals = list(messages)
         if not any(hasattr(m, "model_copy") for m in originals):
@@ -330,7 +359,8 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
 
     It wraps the model call (`wrap_model_call` / `awrap_model_call`), so the
     agent's stored history is never rewritten: only the request is curated.
-    The system prompt is counted against the budget and sent unchanged.
+    The system prompt and the tools are counted against the budget and sent
+    unchanged.
     One incremental `MessageCurator` per `thread_id` (`mw.curator_for(tid)`,
     oldest evicted past `max_threads`); `options` are MessageCurator/Curator
     arguments. Needs `langchain>=1.0` installed; aperture_lite itself still
@@ -358,7 +388,8 @@ def aperture_middleware(*, max_threads: int = 1024, **options: Any) -> Any:
                 return request
             sys_text = request.system_prompt or ""
             head = [{"role": "system", "content": sys_text}] if sys_text else []
-            curated, report = self.curator_for(_current_thread_id()).curate(head + msgs)
+            curated, report = self.curator_for(_current_thread_id()).curate(
+                head + msgs, tools=_lc_tools(getattr(request, "tools", None)))
             self.last_report = report
             if head and curated and curated[0].get("role") == "system" \
                     and _sys_text(curated[0].get("content")) == sys_text:

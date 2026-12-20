@@ -611,7 +611,8 @@ class CurationReport:
     re_admitted: list[dict[str, Any]] = field(default_factory=list)
     protected: list[dict[str, Any]] = field(default_factory=list)
     elided: list[dict[str, Any]] = field(default_factory=list)
-    over_budget: bool = False
+    over_budget: bool = False  # messages and tool definitions together
+    tool_tokens: int = 0  # tool definitions; not part of input_tokens / output_tokens
     rules: list[str] = field(default_factory=list)  # rules the curated messages still carry
     rules_omitted: list[str] = field(default_factory=list)  # found, but over `rule_share`
     cache_hit_frac: float = 0.0
@@ -629,6 +630,7 @@ class CurationReport:
             "n_protected": len(self.protected),
             "n_elided": len(self.elided),
             "over_budget": self.over_budget,
+            "tool_tokens": self.tool_tokens,
             "rules": self.rules,
             "rules_omitted": self.rules_omitted,
             "cache_hit_frac": self.cache_hit_frac,
@@ -719,9 +721,13 @@ class MessageCurator:
         """The live Curator (archive, ledger, stats) - e.g. for bind_tools."""
         return self.ap
 
-    def curate(self, messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], "CurationReport"]:
+    def curate(
+        self, messages: list[dict[str, Any]], tools: Any = None
+    ) -> tuple[list[dict[str, Any]], "CurationReport"]:
+        """Curate `messages`. Pass the `tools` you send with them, so the
+        budget covers both (`report.tool_tokens`)."""
         try:
-            return self._curate(messages)
+            return self._curate(messages, tools)
         except Exception as exc:  # noqa: BLE001 - fail-open is the contract
             self._reset()  # never keep half-ingested state
             if not self.fail_open:
@@ -731,7 +737,7 @@ class MessageCurator:
             rep.failed_open = True
             return (list(messages) if isinstance(messages, list) else messages), rep
 
-    def _curate(self, messages):
+    def _curate(self, messages, tools=None):
         if not messages:
             return [], CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
         digests = [_msg_digest(m) for m in messages]
@@ -743,26 +749,34 @@ class MessageCurator:
             n = 0
         report = CurationReport(input_tokens=0, output_tokens=0, savings_frac=0.0)
         ap = self.ap
+        room = ap.window.token_budget
+        ap.set_tools(tools)
         # deterministic replay: ingest one message, run one curation cycle.
         # Span ids depend only on ingestion order, so the incremental path
         # reproduces a full replay byte-for-byte (the stateless == stateful
         # guarantee that keeps provider prompt caches valid).
-        for m, d in zip(messages[n:], digests[n:]):
-            if isinstance(m, dict) and _is_gemini_message(m):
-                self._gemini = True
-            _ingest_message(ap, m, self._protect)
+        def prepare() -> None:
             self._last = ap.prepare()
-            self._digests.append(d)
             report.dropped.extend(self._last.dropped)
             report.elided.extend(self._last.elided)
             report.re_admitted.extend(self._last.re_admitted)
             report.rules_omitted.extend(self._last.rules_omitted)
+
+        for m, d in zip(messages[n:], digests[n:]):
+            if isinstance(m, dict) and _is_gemini_message(m):
+                self._gemini = True
+            _ingest_message(ap, m, self._protect)
+            prepare()
+            self._digests.append(d)
+        if n == len(digests) and ap.window.token_budget < min(room, ap.window.total_tokens()):
+            prepare()  # same messages as last time, but the tools grew past the room
         rep = self._last
 
         input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
         report.input_tokens = input_tokens
         report.output_tokens = rep.window_tokens
-        report.over_budget = rep.over_budget
+        report.tool_tokens = ap.tool_tokens
+        report.over_budget = rep.window_tokens + ap.tool_tokens > ap.token_budget
         report.rules = ap.rules()
         report.protected = [
             {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}
@@ -799,6 +813,7 @@ def curate_messages(
     auto_readmit: bool = True,
     merge_system: bool = False,
     fail_open: bool = True,
+    tools: Any = None,
     **curator_kwargs: Any,
 ) -> tuple[list[dict[str, str]], CurationReport]:
     """Curate an OpenAI / Anthropic / Responses / Gemini message list under a
@@ -821,6 +836,8 @@ def curate_messages(
     - Output is endpoint-safe: tool-call pairing holds in both directions.
       For the Anthropic Messages API pass the result through
       `split_system()` - the API takes `system=` separately.
+    - `tools`: the tool definitions you send with the messages, so the budget
+      covers both.
     - `threshold` is legacy (effective trigger = max(threshold,
       compact_high)); tune `compact_high` / `compact_low` instead, passed
       through `**curator_kwargs` with any other `Curator` option
@@ -841,4 +858,4 @@ def curate_messages(
         merge_system=merge_system,
         fail_open=fail_open,
         **curator_kwargs,
-    ).curate(messages)
+    ).curate(messages, tools=tools)

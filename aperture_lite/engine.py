@@ -311,6 +311,15 @@ def _user_words(span: Span) -> str:
     return "\n".join(b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str))
 
 
+def estimate_tool_tokens(tools: Any) -> int:
+    """Tokens of the tool definitions sent beside the messages (a list of
+    schemas in any provider's shape, or Bedrock's `toolConfig` dict), counted
+    as compact JSON. Anything else, such as an SDK's NOT_GIVEN, is 0."""
+    if not isinstance(tools, (list, tuple, dict)) or not tools:
+        return 0
+    return estimate_tokens(json.dumps(tools, ensure_ascii=False, separators=(",", ":"), default=str))
+
+
 def _digest(text: str) -> str:
     """Stable content digest (unlike hash(), identical across processes -
     required for checkpoints that must survive a restart)."""
@@ -1222,6 +1231,7 @@ class StepReport:
     over_budget: bool = False
     cache_prefix_stable: bool = True
     rules_omitted: list[str] = field(default_factory=list)  # rules that did not fit `rule_share`
+    tool_tokens: int = 0  # tool definitions, sent beside the `window_tokens`
 
 
 @dataclass
@@ -1360,6 +1370,7 @@ class Curator:
         self.probes = SurvivalProbes()
         self._cached_redundancy = 0.0  # sampled features() value (see features)
         self.window = Window(token_budget=token_budget)
+        self.tool_tokens = 0  # see set_tools
         self._step = 0
         self._counter = 0
         self._last_head_fp: str | None = None
@@ -1518,6 +1529,22 @@ class Curator:
 
     add = ingest  # alias
 
+    def set_tools(self, tools: Any) -> int:
+        """Count tool definitions against the budget; call it before
+        `prepare()` whenever the tools change. Returns their tokens.
+
+        The window then works with what the tools leave of the budget, but
+        always with at least a quarter of it: tools alone can exceed a small
+        budget, and emptying the conversation would not fix that. In that
+        case the report says `over_budget`."""
+        self.tool_tokens = estimate_tool_tokens(tools)
+        self._size_window()
+        return self.tool_tokens
+
+    def _size_window(self) -> None:
+        """Give the window what the tool definitions leave of the budget."""
+        self.window.token_budget = max(self.token_budget - self.tool_tokens, self.token_budget // 4)
+
     # -- rules the user states (v0.14) -----------------------------------------
     def _note_rules(self, text: str, meta: dict[str, str], whole: bool = True) -> bool:
         """Record the rules a USER turn states, and its changes to earlier
@@ -1590,7 +1617,7 @@ class Curator:
 
     def _rule_caps(self) -> tuple[int, int]:
         """(tokens for all kept rules, tokens for one turn's kept rules)."""
-        total = int(self.token_budget * self.rule_share)
+        total = int(self.window.token_budget * self.rule_share)
         return total, min(self.sniff_cap, total // 2)
 
     def _rules_missing_from(self, text: str, meta: dict[str, str]) -> str:
@@ -1660,7 +1687,7 @@ class Curator:
             elif fresh:
                 notes.append((len(spans), fresh))
                 spans.append(s)
-        room = int(self.token_budget * self.user_turn_share)
+        room = int(self.window.token_budget * self.user_turn_share)
         head = estimate_tokens(USER_NOTE_HEAD) + 1
         used = sum(head + sum(estimate_tokens(t) + 2 for t in turns) for _, turns in notes)
         for _, turns in reversed(notes):  # oldest note first
@@ -1804,6 +1831,7 @@ class Curator:
         Order matters (spec 7.2): observe -> select -> execute + log (with the
         guardrail veto) -> summarize if still over budget (optional hook) ->
         re-admit evidence -> probe survival -> budget check -> report."""
+        self._size_window()  # `token_budget` may have been changed since
         self.window.step = self._step + 1  # ops see the live step (sticky checks)
         full_history_tokens = self._ever_tokens
         # redundancy is recomputed only every 10th step (display-only; the
@@ -1818,9 +1846,9 @@ class Curator:
         # again. A forced pass still runs when the budget is overshot so
         # the honest over_budget alert can fire.
         used = self.window.total_tokens()
-        high_water = int(self.token_budget * self.compact_high)
-        low_water = int(self.token_budget * self.compact_low)
-        compaction_due = used >= high_water or used > self.token_budget
+        high_water = int(self.window.token_budget * self.compact_high)
+        low_water = int(self.window.token_budget * self.compact_low)
+        compaction_due = used >= high_water or used > self.window.token_budget
         if compaction_due:
             plan = self.selector.select(self.window)
             head_tokens = sum(
@@ -1857,7 +1885,7 @@ class Curator:
             if op_name == "keep_recent":
                 # oversized survivors are spared here and shrunk by elide next
                 params.setdefault(
-                    "spare_oversized", int(self.token_budget * self.selector.elide_above_frac)
+                    "spare_oversized", int(self.window.token_budget * self.selector.elide_above_frac)
                 )
             diff = _OPS[op_name](self.window, **params)
             clean, vetoed = self.guardrail.veto(diff, self.window)
@@ -1968,7 +1996,7 @@ class Curator:
         # honest budget check: if the window STILL exceeds the budget after
         # every lossless operator, say so - never fail silently.
         window_tokens = self.window.total_tokens()
-        over_budget = window_tokens > self.token_budget
+        over_budget = window_tokens + self.tool_tokens > self.token_budget
         if over_budget:
             self.stats["over_budget_steps"] += 1
             self.ledger.record(
@@ -1977,6 +2005,7 @@ class Curator:
                     "session": self.session_id,
                     "step": self._step,
                     "window_tokens": window_tokens,
+                    "tool_tokens": self.tool_tokens,
                     "token_budget": self.token_budget,
                     "note": "window exceeds budget after all curation (protected/pending "
                     "content too large, or budget unsatisfiable) - raise the budget or "
@@ -2030,6 +2059,7 @@ class Curator:
             over_budget=over_budget,
             cache_prefix_stable=prefix_ok,
             rules_omitted=rules_omitted,
+            tool_tokens=self.tool_tokens,
         )
 
         # accounting
@@ -2126,8 +2156,8 @@ class Curator:
         old = self.window.find(self._progress_id) if self._progress_id else None
         # ~8% of the budget, and never more than the room the window has left
         # (the note is written after the cut, so it must fit what remains)
-        room = self.token_budget - (self.window.total_tokens() - (old.tokens if old else 0))
-        cap = min(max(40, int(self.token_budget * 0.08)), room - estimate_tokens(PROGRESS_HEAD) - 8)
+        room = self.window.token_budget - (self.window.total_tokens() - (old.tokens if old else 0))
+        cap = min(max(40, int(self.window.token_budget * 0.08)), room - estimate_tokens(PROGRESS_HEAD) - 8)
         items: list[str] = []
         used = 0
         for label in reversed(self._progress):
@@ -2231,7 +2261,7 @@ class Curator:
         never crash the agent loop."""
         if self.summarizer_fn is None:
             return []
-        if self.window.total_tokens() <= self.token_budget:
+        if self.window.total_tokens() <= self.window.token_budget:
             return []
         droppable = _droppable(self.window, {self._pending_query_id} if self._pending_query_id else None)
         if not droppable:
@@ -2470,7 +2500,7 @@ class Curator:
         # v0.13.1: re-admitted evidence must fit the room the budget has
         # left (its provenance envelope included); a span larger than that
         # comes back as an excerpt around the matched references.
-        room = self.token_budget - self.window.total_tokens()
+        room = self.window.token_budget - self.window.total_tokens()
         match_terms = refs | missing | (missing_words or set())
         for _, _, _, _, h, overlap in candidates[: self.readmit_top_k]:
             cls = h.span_class if h.span_class != SPAN_SYSTEM else SPAN_TOOL_RESULT
@@ -2755,6 +2785,7 @@ class Curator:
                 "pending_query": self._pending_query,
                 "pending_query_id": self._pending_query_id,
                 "readmit_tried_for": self._readmit_tried_for,
+                "tool_tokens": self.tool_tokens,
                 "stats": dict(self.stats),
                 # v0.9 (state_version 2): previously lost on restore
                 "turn_digests": sorted(self._turn_hashes),
@@ -2801,6 +2832,8 @@ class Curator:
         ap._pending_query = c["pending_query"]
         ap._pending_query_id = c["pending_query_id"]
         ap._readmit_tried_for = c.get("readmit_tried_for")
+        ap.tool_tokens = c.get("tool_tokens", 0)
+        ap._size_window()
         ap.stats.update(c["stats"])
         ap._turn_hashes = set(c.get("turn_digests", []))
         ap._cost_log = list(c.get("cost_log", []))

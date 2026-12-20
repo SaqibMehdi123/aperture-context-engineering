@@ -44,6 +44,20 @@
   per family are now 34-72% (was 32-72%). `results/` is regenerated. Not
   measured on real models yet.
 
+### Tool definitions count against the budget
+
+- The client wrappers and the LangChain middleware now count the tools sent
+  with a request, and the wrappers also count the Responses API's
+  `instructions`. Elsewhere, pass `tools=` to `MessageCurator.curate`,
+  `curate_messages` or `langgraph_pre_model_hook`, or call
+  `Curator.set_tools`. Before, 20 tools of about 3,800 tokens passed a
+  900-token budget with `over_budget=False`.
+- Added `report.tool_tokens`. `output_tokens` and the savings still cover
+  messages only.
+- **Behaviour change:** agents with many tools compact earlier than before,
+  because the tools take part of `token_budget`. The messages always get at
+  least a quarter of it. The count is an estimate and a lower bound.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five
