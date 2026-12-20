@@ -3,32 +3,36 @@
 Direction, not promises. Each item notes what kind of help it needs.
 Items marked **good first issue** are scoped for a first PR.
 
-## Now (0.10.x)
+The reasons, and what is already done, are in
+[docs/PROJECT.md](docs/PROJECT.md).
 
-- **Live results from real models** (good first issue). Run
-  `bench/live_bench.py` against any model you have access to and share the
-  table. We want small, large, local (Ollama/vLLM) and non-English-tuned
-  models.
-- **PyPI release** of `aperture-lite`, with trusted publishing from CI.
-- **Calibrated token counting recipes** (good first issue). Short docs
-  showing `calibrate_token_counter` with `tiktoken`, Anthropic
-  `count_tokens` and Gemini `count_tokens`.
+## Now
 
-## Next (0.11)
+- **Live results from real models** ([#4](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/4),
+  good first issue). Run `bench/live_bench.py` against any model you have
+  access to and share the table. The open questions: do models follow rules
+  that were kept from old messages without redoing old requests, and do long
+  Claude sessions with thinking run without errors?
+- **Try the agent SDK adapters in a live session**
+  ([#8](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/8)).
+  `openai_agents_filter` and `claude_agent_archive` are tested with the real
+  SDKs, but with scripted models.
 
-- **Framework middleware**, each a thin, duck-typed adapter with a test that
-  uses a fake framework object:
-  - LangGraph (`pre_model_hook` / message reducer)
-  - OpenAI Agents SDK (input filter)
-  - Claude Agent SDK
-  - LlamaIndex chat memory
-- **Streaming-aware `MessageCurator`.** Curate once per turn, not per
-  retry.
-- **More provider shapes:** Mistral tool calls are covered
-  (`tests/test_mistral.py`, #13); Cohere v2 is next (good first issue #17).
+## Next
+
+- **A minimum gain per cut.** Skip a cut that saves too little to justify
+  breaking the prompt cache, or losing Claude's thinking.
+- **One retry after a context-overflow error,** at a lower budget.
+- **LlamaIndex chat memory,** as a thin adapter with a fake-framework test.
+- **Word forms in search.** "restarted" does not find "restart" yet.
+- **More languages in the eval**
+  ([#10](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/10),
+  good first issue): add a filler pool and a task variant for your language.
 
 ## Later
 
+- **Harder evidence:** a public benchmark, repeated compactions, attacks that
+  try to push a rule out, and cost per completed task.
 - **Learned salience.** Use model-reported citations or attention proxies
   to re-rank spans, keeping the deterministic default.
 - **Multi-agent handoff.** Hand a sub-agent a curated slice of the parent
@@ -36,8 +40,6 @@ Items marked **good first issue** are scoped for a first PR.
 - **A paraphrase-robust injection classifier,** optional and pluggable.
   The README will keep saying taint marking is not a prompt-injection
   defense.
-- **More languages in the eval** (good first issue: add a filler pool and
-  a task variant for your language).
 
 ## Non-goals
 

@@ -5,7 +5,7 @@ short, and what it should become. It is written for contributors and for
 anyone deciding whether to use or extend the project.
 
 - **Status:** describes v0.13.1 plus the unreleased changes in the
-  [changelog](../CHANGELOG.md), as of 2026-12-20.
+  [changelog](../CHANGELOG.md), as of 2026-12-21.
 - **Already decided:** sections 1-5, and every item marked *Planned*. They
   restate the README, SKILL.md, ROADMAP.md, the open issues and the code.
 - **Proposed:** section 6 and every item marked *New*. They come from the
@@ -167,7 +167,7 @@ must stay optional, so the core remains small.
 ### 7.1 In Aperture
 
 Each of these was confirmed by running the code. Gaps 1-3 are now fixed for
-plainly stated rules, and gaps 4-9 are fixed (7 and 8 are opt-in). The
+plainly stated rules, and gaps 4-13 are fixed (7 and 8 are opt-in). The
 appendix shows each one.
 
 | # | Gap | What happens | Workaround today |
@@ -192,8 +192,8 @@ will not close it. It is also untested whether real models follow the kept
 messages without redoing old requests; issue #4 (live results) should cover
 that.
 
-The README's comparison table also needs a refresh. Recoverable offloading
-and pinning are no longer unique, as the next table shows.
+Recoverable offloading and pinning are no longer unique, as the next table
+shows.
 
 ### 7.2 In similar tools
 
