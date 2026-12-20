@@ -686,16 +686,43 @@ def op_keep_recent(
     # in Urdu and Arabic, nothing.)
     spared_answers = {Curator._answer_id(s) for s in sheddable if spared(s)} - {None}
     total = sum(min(s.tokens, _ELIDED_MAX_TOKENS) if spared(s) else s.tokens for s in sheddable)
+    # Results the model has not read, and the calls they answer, are shed
+    # last and only if the window would not fit the budget otherwise. Before,
+    # when pinned content alone passed the low-water mark, the cap was 0 and
+    # every new result was dropped before the model saw it.
+    unread = set(unread_ids).intersection(s.span_id for s in sheddable)
+    unread_calls = {Curator._answer_id(s) for s in sheddable if s.span_id in unread} - {None}
+    for s in reversed(window.spans):  # the newest calls, whose results are on their way
+        if s.span_class == SPAN_ASSISTANT:
+            unread_calls |= set(Curator._call_ids(s))
+            break
+        if s.span_class != SPAN_TOOL_RESULT:
+            break
+    waiting = {s.span_id for s in sheddable
+               if s.span_id in unread or unread_calls & set(Curator._call_ids(s))}
     for s in sheddable:  # oldest first: shed bulky old evidence first
         if total <= max_tail_tokens:
             break
-        if spared(s):
+        if spared(s) or s.span_id in waiting:
             continue
         if spared_answers and spared_answers & set(Curator._call_ids(s)):
             continue
         drop_ids.add(s.span_id)
         overflow.append(s)
         total -= s.tokens
+    if waiting:
+        # an oversized result is shortened by elide next: count it that way
+        over = sum(min(s.tokens, _ELIDED_MAX_TOKENS) if spared(s) else s.tokens
+                   for s in window.spans if s.span_id not in drop_ids) - window.token_budget
+        for s in sheddable:
+            if over <= 0:
+                break
+            if spared(s) or spared_answers & set(Curator._call_ids(s)):
+                continue
+            if s.span_id in waiting and s.span_id not in drop_ids:
+                drop_ids.add(s.span_id)
+                overflow.append(s)
+                over -= s.tokens
 
     dropped = tuple(
         DroppedSpan(
