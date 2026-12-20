@@ -62,10 +62,6 @@ import aperture_lite.engine as _eng  # attribute access: set_token_counter() mus
 # sniffer under its pre-0.6 private name (re-exported here).
 _looks_like_constraint = looks_like_constraint
 
-# B1: pinned sniffed constraints are capped - protection must not become a
-# pin-forever overflow vector.
-SNIFF_PIN_CAP = 400
-
 # B3: a provider-native tool_result block whose string content exceeds this
 # many tokens is masked at ingest (head+tail excerpt; full original archived).
 _STRUCTURED_MASK_TOKENS = 400
@@ -223,6 +219,14 @@ def _tool_call_text(tool_calls: list[dict[str, Any]]) -> str:
         fn = call.get("function", {}) if isinstance(call.get("function"), dict) else {}
         parts.append(f"Calling {fn.get('name', 'tool')}({fn.get('arguments', '')})")
     return "; ".join(parts) or "Calling tool"
+
+
+def _own_words(content: Any, text: str) -> str:
+    """The text blocks of a user turn without any block markup (Responses
+    `input_text` and Bedrock blocks are stringified by `_extract_text`)."""
+    if not isinstance(content, list):
+        return text
+    return "\n".join(b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
 
 
 def _raw(m: dict[str, Any]) -> str:
@@ -431,13 +435,12 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
             # v0.9: images/code parts are curatable like any user turn (an
             # old screenshot is exactly what should leave first)
         if text:
+            # a turn with images keeps its rules, not the images
+            pin = ap._note_rules(text, meta_g, whole=not structured)  # noqa: SLF001
             low = text.lower()
             if any(p in low for p in protected_substrings):
                 pin = True
                 meta_g["protected_substring"] = "true"
-            elif not structured and looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
-                pin = True
-                meta_g["sniffed"] = "constraint-like"
         ap.ingest(
             text,
             role="user",
@@ -571,15 +574,13 @@ def _ingest_message(ap: Curator, m: dict[str, Any], protected_substrings: list[s
         meta["raw_msg"] = _raw(m2)
         meta["provider_native"] = "anthropic"
     if text:
+        # B1/D2: look for rules in user turns only; keep the user role; cap
+        # the pin (a longer turn leaves its rule sentences behind instead).
+        pin = ap._note_rules(_own_words(content, text), meta)  # noqa: SLF001
         low = text.lower()
-        substrate_hit = any(p in low for p in protected_substrings)
-        if substrate_hit:
+        if any(p in low for p in protected_substrings):
             pin = True  # explicit user request: protect regardless of size
             meta["protected_substring"] = "true"
-        elif looks_like_constraint(text) and _eng.estimate_tokens(text) <= SNIFF_PIN_CAP:
-            # B1/D2: sniff only user turns; keep the user role; cap the pin.
-            pin = True
-            meta["sniffed"] = "constraint-like"
     span = ap.ingest(
         text,
         role="user",
@@ -611,6 +612,8 @@ class CurationReport:
     protected: list[dict[str, Any]] = field(default_factory=list)
     elided: list[dict[str, Any]] = field(default_factory=list)
     over_budget: bool = False
+    rules: list[str] = field(default_factory=list)  # rules the curated messages still carry
+    rules_omitted: list[str] = field(default_factory=list)  # found, but over `rule_share`
     cache_hit_frac: float = 0.0
     cost_estimate: dict[str, Any] = field(default_factory=dict)
     error: str | None = None  # P0-2.7: set when curation failed open
@@ -626,6 +629,8 @@ class CurationReport:
             "n_protected": len(self.protected),
             "n_elided": len(self.elided),
             "over_budget": self.over_budget,
+            "rules": self.rules,
+            "rules_omitted": self.rules_omitted,
             "cache_hit_frac": self.cache_hit_frac,
             "cost_estimate": self.cost_estimate,
             "error": self.error,
@@ -751,12 +756,14 @@ class MessageCurator:
             report.dropped.extend(self._last.dropped)
             report.elided.extend(self._last.elided)
             report.re_admitted.extend(self._last.re_admitted)
+            report.rules_omitted.extend(self._last.rules_omitted)
         rep = self._last
 
         input_tokens = ap._ever_tokens  # noqa: SLF001 - trusted internal read
         report.input_tokens = input_tokens
         report.output_tokens = rep.window_tokens
         report.over_budget = rep.over_budget
+        report.rules = ap.rules()
         report.protected = [
             {"span_id": s.span_id, "class": s.span_class, "bytes": s.bytes}
             for s in ap.window.spans

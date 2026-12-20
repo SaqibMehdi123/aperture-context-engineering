@@ -94,9 +94,32 @@ Notes:
   approval", "policy: ...", "Always answer in JSON", "Keep answers under
   50 words") are pinned so they cannot be dropped - and they KEEP their
   `user` role: protection never re-labels content, and tool/assistant
-  text is never sniffed or promoted (v0.6 security rule). Pinned sniffed
-  text is capped at 400 tokens. Pass `protect_substrings` for anything
-  domain-specific the sniffing might miss (it matches USER turns only).
+  text is never sniffed or promoted (v0.6 security rule). This works in
+  English, Spanish, German, Chinese, Arabic, Persian, Urdu and Hindi.
+- A turn over 400 tokens (`sniff_cap`) is not pinned whole. When it leaves
+  the window, its rule sentences stay in its place, under the line
+  `[kept from an earlier user message; the full text is archived]`. These
+  excerpts share at most `rule_share` (20%) of the budget.
+- A later USER turn that lifts or changes a rule ("restarting prod-db is
+  fine now") is kept as well, after the rule it changes.
+- `report.rules` lists the rules the curated messages still carry;
+  `report.rules_omitted` lists those found but over `rule_share`.
+- Detection is pattern matching and misses loose phrasings. For rules that
+  must hold, use the system prompt, `protect_substrings` (USER turns only),
+  or your own `constraint_detector`:
+
+  ```python
+  def detector(text: str) -> list[str]:
+      """The rule sentences in this user turn, copied verbatim."""
+
+  mc = MessageCurator(token_budget=8000, constraint_detector=detector)
+  ```
+
+  It replaces the built-in detection and is called for every user turn.
+  Sentences that do not occur in the turn are ignored, and if it raises, the
+  built-in detection is used. Use `MessageCurator` with a slow detector:
+  `curate_messages` replays the whole history, so it calls it again each time.
+  A restored checkpoint does not include it; set `constraint_detector` again.
 - Tool-call pairs leave the window together (v0.9): an assistant
   `tool_calls` turn is never dropped while its result stays, so tool
   output is not demoted into the user's voice.

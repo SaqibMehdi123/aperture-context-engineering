@@ -60,7 +60,7 @@ Always verify in the user's environment before quoting numbers:
 
 ```bash
 cd <skill-directory>
-python -m pytest tests/ -q            # 254 tests
+python -m pytest tests/ -q            # 297 tests
 python scripts/run_eval.py            # deterministic suite; must print no FAIL
 python scripts/run_demo.py            # 2-minute narrative
 ```
@@ -104,9 +104,12 @@ if report.over_budget:                   # pinned + pending content alone exceed
     log.warning("context over budget")
 ```
 
-What it guarantees: system prompt, first user turn (the task) and
-constraint-like USER sentences are pinned with their roles unchanged (tool
-and assistant text is never promoted); dropped/elided content goes to a
+What it guarantees: the system prompt and the first user turn (the task)
+are pinned, and rules it recognises in USER turns stay in the window with
+their role unchanged, together with later changes to them (tool and
+assistant text is never promoted). `report.rules` lists the rules still in
+the window: check it, because detection misses loose phrasings, and put
+rules that must hold in the system prompt. Also guaranteed: dropped/elided content goes to a
 searchable archive; tool-call pairs leave together, and provider-native
 tool results (Anthropic `tool_result`, Responses `function_call_output`,
 Gemini `functionResponse`, Bedrock `toolResult`) are *cleared in place*

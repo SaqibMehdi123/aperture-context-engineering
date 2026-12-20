@@ -209,5 +209,11 @@ def run(args: argparse.Namespace) -> None:
     for pr in rep.protected:
         print(f"  - class={pr['class']} bytes={pr['bytes']}")
     print()
+    print(f"rules kept            : {len(rep.rules)} (found in user turns; check that yours are here)")
+    for rule in rep.rules:
+        print(f"  - {rule if len(rule) <= 100 else rule[:97] + '...'}")
+    if rep.rules_omitted:
+        print(f"rules that did not fit: {len(rep.rules_omitted)} (archived; state them in the system prompt)")
+    print()
     print("curated message order preserved; wire `out` into your next model call")
     print("to realize the savings. Full JSON: rerun with --json.")

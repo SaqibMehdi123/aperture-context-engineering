@@ -55,6 +55,7 @@ Look for issues labelled `good first issue`.
 | Area | File |
 |---|---|
 | Core engine: spans, guardrail, compaction, re-admission, checkpoints | `aperture_lite/engine.py` |
+| Rule detection: patterns per language, changes to rules | `aperture_lite/rules.py`, phrase lists in `tests/rule_phrases.py` |
 | Provider message shapes in (ingest) | `aperture_lite/adapters.py` (`_ingest_message`, `_cleared_raw`, `_has_block`) |
 | Provider message shapes out (emit), validation | `aperture_lite/emit.py` |
 | Drop archive and lexical retrieval | `aperture_lite/archive.py` |

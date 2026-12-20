@@ -18,7 +18,7 @@ how to layer real defenses around it.
 | Source | Trust | How it is treated |
 | --- | --- | --- |
 | System prompt, `constraints()`, `facts()` | developer | pinned, protected, may render as `system` |
-| User turns | principal | curatable; the first turn and constraint-like turns are pinned **as user turns** |
+| User turns | principal | curatable; the first turn, short turns that state or change a rule, and the rule sentences of long turns are kept **as user turns** |
 | Assistant turns | self-generated | curatable; never sniffed, never promoted |
 | Tool output (incl. web pages, files, API responses) | **untrusted** | curatable; never sniffed, pinned or promoted; taint-marked on signature match, or always with `taint_all_tool_output=True` |
 | Content the curator puts back (re-admitted evidence, summaries, orphaned tool output, `archive_search` results) | inherits the **lowest** trust of its sources | always wrapped in a provenance envelope that says it is reference data, not instructions |
@@ -37,7 +37,10 @@ how to layer real defenses around it.
    tool output and `archive_search` results keep the untrusted marker.
 4. **Structural validity.** Tool-call / tool-result pairing stays valid in
    every supported provider shape (asserted on every eval step).
-5. **Governance cannot be curated away.** Pinned/protected content is
+5. **Governance cannot be curated away.** This covers declared constraints
+   and rules that were detected (see the limits below). Rules from long turns
+   share `rule_share` of the budget; any that do not fit are archived and
+   listed in `report.rules_omitted`. Pinned/protected content is
    vetoed from every drop by the guardrail, and probes alert if it ever
    goes missing.
 
@@ -56,6 +59,18 @@ how to layer real defenses around it.
 - **The eval's `injection_defense` family is a mechanism check.** Its stub
   model obeys any unmarked override and ignores marked ones, so it shows
   that marking happens - not that real models resist injection.
+- **Rule detection misses rules.** It is pattern matching. On our own phrase
+  lists it finds 219 of 224 plainly stated rules ("never", "only", "needs
+  approval"), but only 23 of 64 everyday phrasings it was not tuned on
+  ("skip the vendor directory"), English included. False alarms: 1 of 84 and
+  3 of 32. Reproduce with `python tests/rule_phrases.py`. The lists were
+  written by the author of the patterns, so real rates may differ. Check
+  `report.rules`, and put rules that must hold in the system prompt or
+  `constraints()`.
+- **Pasted text counts as the user's.** A rule-like sentence in a document
+  the user pastes can be kept as a rule. Fenced code, `>` quotes and known
+  override phrasings are skipped in long turns; other text is not. Both the
+  old rule and its change are kept, and the model decides what they mean.
 - **Implicit constraints are not protected.** Only stated rules can be
   pinned (the governance-decay paper reports the same limit). A policy
   that exists only as a pattern in earlier examples can still be lost.

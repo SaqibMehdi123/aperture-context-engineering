@@ -6,15 +6,20 @@
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/pyproject.toml)
 
 **Keep long agent sessions cheap without losing the task.** When context
-fills up, Aperture drops what is safe to drop and never drops the task or
-your constraints. It archives everything it drops and puts the evidence
+fills up, Aperture drops what is safe to drop and keeps the task and the
+rules you stated. It archives everything it drops and puts the evidence
 back before the model answers.
 
 - **One line in front of your client.** `wrap_openai(client)` or
   `wrap_anthropic(client)`, and every call is curated. It works with OpenAI,
   Anthropic, Gemini, Bedrock, Ollama and any OpenAI-compatible endpoint.
-- **Guardrails, not just truncation.** The task statement and constraint
-  turns are pinned. Old tool output is cleared in place, so tool-call
+- **Guardrails, not just truncation.** The task statement is pinned. Rules
+  you state plainly ("never ...", "only ...", "... needs approval") stay in
+  the window, in eight languages, also when they sit inside a long message,
+  and a later change to a rule stays with it. `report.rules` lists what was
+  kept. Looser phrasings can be missed, so put rules that must hold in the
+  system prompt or `constraints()`
+  ([limits](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/security-model.md#non-guarantees)). Old tool output is cleared in place, so tool-call
   pairing stays valid. Dropped spans stay searchable and come back when a
   question needs them.
 - **Cache-friendly.** The window is append-only between compactions, so the
@@ -66,7 +71,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, seconds
-python -m pytest -q               # 254 tests
+python -m pytest -q               # 297 tests
 ```
 
 ### As a Claude Code plugin
