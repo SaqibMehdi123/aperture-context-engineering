@@ -210,6 +210,21 @@
   Against `o200k_base` it is about right for prose and code, and 1.5-1.8x too
   low for compact JSON and logs.
 
+### Fixed: Claude's thinking blocks after a cut
+
+- Current Claude models accept a thinking block only if nothing before it has
+  changed, and can answer with a 400 error otherwise. Every cut left such
+  blocks behind. They are now dropped, also in Bedrock Converse, and blocks
+  written since the cut are kept. The same holds for blocks written after an
+  `archive_search` that the wrapper answered, and when the tools change.
+- Requests with `thinking={"type": "enabled"}` (older models) keep their
+  blocks. Outside `wrap_anthropic`, pass `keep_thinking=True` for those.
+- With thinking blocks, `curate_messages` keeps fewer of them than
+  `MessageCurator`: it cannot know what the model saw. Everything else is
+  still the same.
+- Tested against a fake API that applies the documented check, not the real
+  one.
+
 ### Other
 
 - Added a Persian retrieval task (`multilingual_fa`, #10). Across five

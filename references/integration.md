@@ -366,6 +366,34 @@ versioned betas.
 For the plain-text view (no tool blocks), `ap.context_messages(merge_system=True)`
 from a `Curator` gives the same shape; still pass it through `split_system()`.
 
+### Thinking blocks
+
+Claude Fable 5.1 and later, and the 5.5 models, accept a thinking block only
+if the system prompt, the tools and every message before it are the same as
+when it was written
+([prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks)).
+A cut changes those messages, and the API can then answer with a 400 error. So
+`MessageCurator`, `wrap_anthropic` and the LangChain middleware drop the
+thinking blocks behind the first change, and keep those written since. Text and
+tool calls stay, and so does your own history.
+
+- Cuts are rare by design, but each one costs Claude the reasoning of the turns
+  it invalidates. A larger budget means fewer cuts. If you only call Claude,
+  compare server-side compaction or context editing: neither invalidates
+  thinking.
+- `MessageCurator` can keep blocks because it sees every request. On a history
+  it has not curated before, as in `curate_messages` or after a restart, a cut
+  drops all blocks behind the first change.
+- Keep `system` and `tools` the same through a conversation. Changed tools
+  invalidate every block, which Aperture handles. A changed system prompt it
+  cannot tell from another conversation.
+- Models with `thinking={"type": "enabled"}` have no such check and need their
+  blocks. `wrap_anthropic` sees that in the request; elsewhere pass
+  `keep_thinking=True`. Also pass it if you send `block_binding` yourself.
+
+The rules are tested against a fake API that applies the documented check
+(`tests/test_thinking_blocks.py`), not against the real one.
+
 ## Pattern 7: Gemini, Responses API, Bedrock Converse
 
 All three round-trip in their own shape:

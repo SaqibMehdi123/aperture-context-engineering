@@ -72,7 +72,7 @@ cd aperture-context-engineering
 pip install -e ".[dev]"
 python scripts/run_demo.py        # narrative demo: naive truncation fails, aperture passes
 python scripts/run_eval.py        # deterministic proof suite, a few minutes
-python -m pytest -q               # 670 tests
+python -m pytest -q               # 689 tests
 ```
 
 ### As a Claude Code plugin
@@ -373,6 +373,9 @@ cover English, Chinese, Spanish, Arabic, Hindi, Urdu and Persian.
   can count 1.5-1.8 times higher than it says.
 - On short sessions with strong provider caching, full history is often the
   cheapest option.
+- Current Claude models tie their thinking to an unchanged history, so each cut
+  costs Claude the reasoning of the turns behind it:
+  [thinking blocks](https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/references/integration.md#thinking-blocks).
 
 ## Contributing
 

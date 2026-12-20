@@ -185,6 +185,7 @@ appendix shows each one.
 | 10 | ~~SDK objects and most Responses items break the history~~ **Fixed** | found by running the official SDK examples: OpenAI objects switched curation off, Anthropic blocks were sent as their `repr`, and 36 of 39 Responses item types (reasoning included) became empty messages | - |
 | 11 | ~~Native tool results are cut on arrival~~ **Fixed** | Anthropic, Responses and Gemini results over 400 tokens lost their middle at any budget, and the newest one could be cleared unread | - |
 | 12 | ~~The current request and its evidence leave during a tool loop~~ **Fixed** | from the first cut on, a request after the first message was gone, and evidence was looked up only once per question. Word-only questions can still lose to tool output that repeats their words | a number, id or name in the question helps |
+| 13 | ~~A cut leaves Claude's thinking blocks invalid~~ **Fixed** | current Claude models reject a thinking block when anything before it changed, so a compacted session with thinking could get a 400 error. Those blocks are now dropped. Each cut therefore costs Claude some of its own reasoning | a larger budget, or server-side compaction if you only call Claude |
 
 What remains of gap 1b touches the project's main promise, but more patterns
 will not close it. It is also untested whether real models follow the kept
