@@ -207,6 +207,7 @@ def _overflowing_agent(mw, fail_at=20):
 
 
 def test_langchain_middleware_retries_once():
+    pytest.importorskip("langchain.agents.middleware")
     from aperture_lite import aperture_middleware
     mw = aperture_middleware(token_budget=8000)
     agent, seen = _overflowing_agent(mw)
@@ -219,6 +220,7 @@ def test_langchain_middleware_retries_once():
 
 
 def test_langchain_middleware_retries_once_async():
+    pytest.importorskip("langchain.agents.middleware")
     from aperture_lite import aperture_middleware
     mw = aperture_middleware(token_budget=8000)
     agent, seen = _overflowing_agent(mw)
