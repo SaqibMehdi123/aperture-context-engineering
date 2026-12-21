@@ -9,6 +9,7 @@ import asyncio
 import json
 
 import pytest
+from sdk_http import http_module
 
 from aperture_lite import wrap_anthropic, wrap_openai
 
@@ -48,9 +49,9 @@ def size(body, key="messages"):
     return len(json.dumps(body[key]))
 
 
-def mock(*replies, is_async=False):
-    """An httpx client that answers with (status, body) pairs and keeps the requests."""
-    httpx = pytest.importorskip("httpx")
+def mock(sdk, *replies, is_async=False):
+    """An HTTP client for `sdk` that answers with (status, body) pairs and keeps the requests."""
+    httpx = http_module(sdk)
     sent, left = [], list(replies)
 
     def handler(request):
@@ -68,7 +69,7 @@ def chat_reply(text="done"):
 
 def test_openai_overflow_is_retried_once_at_a_lower_budget():
     openai = pytest.importorskip("openai")
-    http, sent = mock((400, OPENAI_OVERFLOW), (200, chat_reply()), (200, chat_reply()))
+    http, sent = mock(openai, (400, OPENAI_OVERFLOW), (200, chat_reply()), (200, chat_reply()))
     client = wrap_openai(openai.OpenAI(api_key="test", http_client=http, max_retries=0), token_budget=8000)
     assert client.chat.completions.create(model="m", messages=history()).choices[0].message.content == "done"
     assert len(sent) == 2 and size(sent[1]) < size(sent[0])
@@ -84,7 +85,7 @@ def test_anthropic_overflow_is_retried_once_at_a_lower_budget():
     anthropic = pytest.importorskip("anthropic")
     reply = {"id": "x", "type": "message", "role": "assistant", "model": "m", "content": [{"type": "text", "text": "ok"}],
              "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 5, "output_tokens": 5}}
-    http, sent = mock((400, ANTHROPIC_OVERFLOW), (200, reply))
+    http, sent = mock(anthropic, (400, ANTHROPIC_OVERFLOW), (200, reply))
     client = wrap_anthropic(anthropic.Anthropic(api_key="test", http_client=http, max_retries=0), token_budget=8000)
     out = client.messages.create(model="m", max_tokens=99, system="Be brief.", messages=anthropic_history())
     assert out.content[0].text == "ok" and len(sent) == 2 and size(sent[1]) < size(sent[0])
@@ -93,7 +94,7 @@ def test_anthropic_overflow_is_retried_once_at_a_lower_budget():
 
 def test_async_clients_retry_too():
     openai = pytest.importorskip("openai")
-    http, sent = mock((400, OPENAI_OVERFLOW), (200, chat_reply()), is_async=True)
+    http, sent = mock(openai, (400, OPENAI_OVERFLOW), (200, chat_reply()), is_async=True)
     client = wrap_openai(openai.AsyncOpenAI(api_key="test", http_client=http, max_retries=0), token_budget=8000)
     reply = asyncio.run(client.chat.completions.create(model="m", messages=history()))
     assert reply.choices[0].message.content == "done" and len(sent) == 2 and size(sent[1]) < size(sent[0])
@@ -106,7 +107,7 @@ def test_async_clients_retry_too():
 ])
 def test_other_errors_are_not_retried(status, body):
     openai = pytest.importorskip("openai")
-    http, sent = mock((status, body))
+    http, sent = mock(openai, (status, body))
     client = wrap_openai(openai.OpenAI(api_key="test", http_client=http, max_retries=0), token_budget=8000)
     with pytest.raises(openai.APIStatusError):
         client.chat.completions.create(model="m", messages=history())
@@ -115,7 +116,7 @@ def test_other_errors_are_not_retried(status, body):
 
 def test_a_second_overflow_is_raised():
     openai = pytest.importorskip("openai")
-    http, sent = mock((400, OPENAI_OVERFLOW), (400, OPENAI_OVERFLOW))
+    http, sent = mock(openai, (400, OPENAI_OVERFLOW), (400, OPENAI_OVERFLOW))
     client = wrap_openai(openai.OpenAI(api_key="test", http_client=http, max_retries=0), token_budget=8000)
     with pytest.raises(openai.BadRequestError):
         client.chat.completions.create(model="m", messages=history())

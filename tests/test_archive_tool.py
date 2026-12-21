@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace as NS
 
 import pytest
+from sdk_http import http_module
 
 from aperture_lite import MessageCurator, bind_tools, estimate_tokens, wrap_anthropic, wrap_openai
 from aperture_lite.engine import INJECTION_MARKER
@@ -260,9 +261,9 @@ def test_langchain_middleware_adds_a_working_tool():
     assert out[-1].content == "Lisbon" and FACT in out[-2].content
 
 
-def replay(*bodies):
-    """An httpx client that answers with `bodies` and keeps the requests."""
-    httpx = pytest.importorskip("httpx")
+def replay(sdk, *bodies):
+    """An HTTP client for `sdk` that answers with `bodies` and keeps the requests."""
+    httpx = http_module(sdk)
     sent, left = [], list(bodies)
 
     def handler(request):
@@ -278,6 +279,7 @@ def test_the_real_openai_sdk_sends_valid_json():
         return {"id": "x", "object": "chat.completion", "created": 1, "model": "m",
                 "choices": [{"index": 0, "finish_reason": reason, "message": {"role": "assistant", **msg}}]}
     http, sent = replay(
+        openai,
         body({"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
             "name": "archive_search", "arguments": '{"query": "order 451287"}'}}]}, "tool_calls"),
         body({"content": "Lisbon"}, "stop"))
@@ -294,6 +296,7 @@ def test_the_real_openai_sdk_responses_api():
         return {"id": "r", "object": "response", "created_at": 1, "model": "m", "status": "completed", "output": output,
                 "parallel_tool_calls": True, "tool_choice": "auto", "tools": []}
     http, sent = replay(
+        openai,
         body({"type": "reasoning", "id": "rs", "summary": []},
              {"type": "function_call", "id": "fc", "call_id": "c1", "name": "archive_search", "arguments": '{"query": "order 451287"}'}),
         body({"type": "message", "id": "m", "role": "assistant", "status": "completed",
@@ -311,6 +314,7 @@ def test_the_real_anthropic_sdk_sends_valid_json():
         return {"id": "x", "type": "message", "role": "assistant", "model": "m", "content": content,
                 "stop_reason": reason, "stop_sequence": None, "usage": {"input_tokens": 5, "output_tokens": 5}}
     http, sent = replay(
+        anthropic,
         body([{"type": "text", "text": "Let me look."},
               {"type": "tool_use", "id": "c1", "name": "archive_search", "input": {"query": "order 451287"}}], "tool_use"),
         body([{"type": "text", "text": "Lisbon"}], "end_turn"))
