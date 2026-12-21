@@ -4,8 +4,8 @@ This document says what Aperture is, what it does today, where it falls
 short, and what it should become. It is written for contributors and for
 anyone deciding whether to use or extend the project.
 
-- **Status:** describes v0.13.1 plus the unreleased changes in the
-  [changelog](../CHANGELOG.md), as of 2026-12-21.
+- **Status:** describes v0.14.0, as of 2026-12-21. See the
+  [changelog](../CHANGELOG.md) for what changed.
 - **Already decided:** sections 1-5, and every item marked *Planned*. They
   restate the README, SKILL.md, ROADMAP.md, the open issues and the code.
 - **Proposed:** section 6 and every item marked *New*. They come from the
@@ -224,7 +224,7 @@ prove a feature is missing, so re-check before using this in public claims.
 The order follows one rule: make the existing promise true, then widen it,
 then get smarter.
 
-### Phase 1: keep the promise (next release)
+### Phase 1: keep the promise (0.14.0, except live results)
 
 | Item | Origin | Done when |
 |---|---|---|
@@ -246,11 +246,12 @@ then get smarter.
 | **Done.** OpenAI Agents SDK adapter: `openai_agents_filter` | Planned (#8) | nothing to curate when OpenAI keeps the history; tools of MCP servers are not counted unless passed in |
 | **Done, for tool results.** Claude Agent SDK adapter: `claude_agent_archive` | Planned (#8) | no hook rewrites the message list, so it shortens and archives large results as they arrive (`PostToolUse` with `updatedToolOutput`). The history is left to Claude Code |
 | LlamaIndex adapter | Planned | thin and duck-typed |
-| Curate once per turn, not per retry | Planned | add one retry at a lower budget on a context-overflow error (New) |
+| **Done.** One retry at a lower budget after a context-overflow error | New | in the wrappers and the LangChain middleware; not for Anthropic streams |
+| Curate once per turn, not per retry | Planned | when the caller retries by itself |
 | More provider shapes and eval languages | Planned (#10) | scripts not yet covered are the most useful |
 | **Done.** Better archive access: search within one result, line ranges, optional automatic `archive_search` in the wrappers | New (gap 8) | stays within the budget |
 | **Done.** Archive storage interface: memory by default, SQLite from the standard library, with expiry, deletion and a redaction hook | New (gap 9) | OWASP recommends limited retention and expiry of unverified memory [16] |
-| Minimum-gain rule: skip a cut that saves too little to justify breaking the cache | New; from [4] | measured with `cost_estimate()` |
+| Minimum-gain rule: skip a cut that saves too little to justify breaking the cache | New; from [4] | tried and not adopted: a fixed 10% minimum changed cost by -30% to +11%. Needs a cost model and real sessions; see the [roadmap](../ROADMAP.md) |
 | Compaction events that users can observe or cancel | New; from [8] | an optional OpenTelemetry bridge outside the core |
 
 ### Phase 3: prove it

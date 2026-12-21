@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aperture-lite"
-version = "0.13.1"
+version = "0.14.0"
 description = "Keep long AI agent sessions within a token budget, without losing the task, the rules or the evidence."
 readme = "README.md"
 requires-python = ">=3.10"

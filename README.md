@@ -80,15 +80,8 @@ pip install aperture-lite
 You need Python 3.10 or later, and that's it. Aperture uses a framework or
 SDK only if you already have it installed.
 
-> **Heads up:** the latest release is 0.13.1. A few things in this README are
-> on `main` and not released yet: the OpenAI Agents SDK and Claude Agent SDK
-> adapters, `archive_tool=True`, rules in languages other than English,
-> counting tool definitions, the file archive and search by meaning. To get
-> them now:
->
-> ```bash
-> pip install git+https://github.com/SaqibMehdi123/aperture-context-engineering
-> ```
+Upgrading from 0.13? Nothing was removed, but a few defaults changed: see the
+[changelog][changelog].
 
 **Using Claude Code?** Install it as a plugin:
 
@@ -209,7 +202,7 @@ sees on each call, with one curator per `thread_id`. For LangGraph, use
 </details>
 
 <details>
-<summary><strong>OpenAI Agents SDK</strong> (on <code>main</code>, not released yet)</summary>
+<summary><strong>OpenAI Agents SDK</strong></summary>
 
 ```python
 from agents import Agent, RunConfig, Runner
@@ -223,7 +216,7 @@ await Runner.run(agent, "Audit the logs.", run_config=RunConfig(call_model_input
 </details>
 
 <details>
-<summary><strong>Claude Agent SDK</strong> (on <code>main</code>, not released yet)</summary>
+<summary><strong>Claude Agent SDK</strong></summary>
 
 ```python
 from claude_agent_sdk import ClaudeAgentOptions
@@ -248,7 +241,7 @@ Evidence comes back on its own when a question refers to it. If you also want
 the model to look things up, give it the `archive_search` tool:
 
 - With the wrappers: `wrap_openai(client, archive_tool=True)`. The wrapper
-  answers the searches itself, at one extra billed request each. *On `main`.*
+  answers the searches itself, at one extra billed request each.
 - In your own loop: `bind_tools(curator.curator)` returns the tool schema and
   a handler for its calls.
 
