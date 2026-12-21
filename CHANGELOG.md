@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 - rules in eight languages, better recall, and two agent SDKs
+
+### Upgrading from 0.13.1
+
+No public name or argument was removed or changed, and checkpoints saved by
+0.13.1 still load. These defaults changed:
+
+- **Tool definitions count against `token_budget`,** so agents with many tools
+  compact earlier. If you had left room for them yourself, raise the budget.
+- **Sessions can send more tokens than before,** still within the budget.
+  Anthropic, Responses and Gemini tool results are no longer cut on arrival.
+  Rules from long messages may use up to 20% of the budget (`rule_share`) and
+  short user messages up to 10% (`user_turn_share`); 0 turns either off.
+- **Claude's thinking blocks** that a cut made invalid are dropped. Older
+  models with `thinking={"type": "enabled"}` keep theirs with
+  `wrap_anthropic`; elsewhere pass `keep_thinking=True`.
+- **A request rejected as too long is sent once more** at a smaller budget.
+- **`tokenize()` returns folded word stems:** "boveda" for "bóveda", "acces"
+  for "access".
+
+**Not tested on real models yet:** everything new in this release. It is
+tested with scripted models, and with the real OpenAI, Anthropic, LangChain
+and agent SDKs against mocked replies. Reports are welcome in
+[#4](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/4).
 
 ### Rules survive in more cases
 
@@ -39,10 +62,8 @@
   at 2,000 and 8,000 tokens; 23 did before.
 - The note does not count as evidence when the curator decides whether to
   restore something from the archive.
-- **Measured:** `scripts/run_eval.py` still scores 1.00 on all 11 families
-  with no `FAIL` rows. Aperture's input tokens rise 1.6% in total, and savings
-  per family are now 34-72% (was 32-72%). `results/` is regenerated. Not
-  measured on real models yet.
+- **Measured:** on the 11 eval families that existed then, success stays 1.00
+  and Aperture's input tokens rise 1.6% in total.
 
 ### Tool definitions count against the budget
 
@@ -90,8 +111,8 @@
   Irregular forms ("ran", "made") still do not match. This applies to the
   archive search, `archive_search` and the evidence the curator restores.
 - **Behaviour change:** `tokenize()` returns stems ("acces", not "access").
-  A `SQLiteArchive` file written before this change is re-indexed from its
-  stored text when it is opened.
+  A `SQLiteArchive` file written by an earlier build from `main` is re-indexed
+  when it is opened.
 - **Measured:** `scripts/run_eval.py` gives the same results as before, and
   the workflow references still pass every check. Speed is unchanged.
 
@@ -118,8 +139,7 @@
 - Six new families, `words_zh/es/ar/hi/ur/fa`, ask for a fact by name, with no
   number in the question. The `multilingual_*` families pass even with an
   ASCII-only tokenizer; these fail with one.
-- **Measured:** Aperture scores 1.00 on all 17 families with no `FAIL` rows,
-  at 34-72% savings. Input tokens on the 11 older families rise 0.3%.
+- **Measured:** Aperture scores 1.00 on all 17 families with no `FAIL` rows.
 - `bench/live_bench.py` runs all families by default, so a default run on a
   real model now makes about 55% more paid calls. Choose with `--families`.
 
@@ -271,8 +291,8 @@
 ### Other
 
 - Rewrote the README: a runnable quick start that needs no API key, a
-  diagram of what the model sees, a table of integrations, and a note on
-  which features are not released yet. The PyPI summary is now one sentence.
+  diagram of what the model sees, and a table of integrations. The PyPI
+  summary is now one sentence.
 - The README has a logo (`docs/assets/logo.svg`), a centred header with
   links to its main sections, plainer wording, an FAQ, and collapsible
   sections for the less common setups and the detailed results.

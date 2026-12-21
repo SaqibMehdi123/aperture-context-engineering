@@ -14,7 +14,7 @@ without.
 Checklist before posting:
 
 - [ ] PR merged; CI badge is green on `main`
-- [ ] `pip install aperture-lite` works (PyPI trusted publishing, tag `v0.10.0`)
+- [ ] `pip install aperture-lite` works (PyPI trusted publishing, on a version tag)
 - [ ] At least one live bench table in `results/` and linked from the README
 - [ ] Repo description and topics set; private vulnerability reporting enabled
 - [ ] 3-5 issues labelled `good first issue` (see ROADMAP.md)
