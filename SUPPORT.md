@@ -1,7 +1,7 @@
 # Support
 
-- **Questions, ideas, show-and-tell:** [GitHub Discussions](https://github.com/SaqibMehdi123/aperture-context-engineering/discussions)
-- **Bugs and feature requests:** [open an issue](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/new/choose)
+- **Questions, ideas, bugs and feature requests:** [open an issue](https://github.com/SaqibMehdi123/aperture-context-engineering/issues/new/choose).
+  Questions are welcome there; start from a blank issue.
 - **Security problems:** see [SECURITY.md](SECURITY.md). Please do not file a public issue.
 
 Before you file an integration question, run the audit on a transcript.

@@ -3,6 +3,6 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/SaqibMehdi123/aperture-context-engineering/security/advisories/new
     about: Report privately - please do not open a public issue.
-  - name: Questions and ideas
-    url: https://github.com/SaqibMehdi123/aperture-context-engineering/discussions
-    about: Usage questions, integration help, show-and-tell.
+  - name: Help and documentation
+    url: https://github.com/SaqibMehdi123/aperture-context-engineering/blob/main/SUPPORT.md
+    about: How to diagnose a problem first. For questions, open a blank issue.
